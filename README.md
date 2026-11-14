@@ -26,7 +26,7 @@ Spielstände und Highscores bleiben im Browser.
 | Spiel | Die Technik dahinter | |
 |---|---|---|
 | Cookie Clicker | Offline-Fortschritt, sehr große Zahlen | spielbar |
-| Breakout | Kreis-Rechteck-Kollision | geplant |
+| Breakout | Kreis-Rechteck-Kollision | spielbar |
 | Market Sim | Angebot und Nachfrage, die sich einpendeln | geplant |
 | Tetris | SRS, 7-Bag, Lock-Delay | geplant |
 | Tower Defense | Flow-Field per Breitensuche | geplant |

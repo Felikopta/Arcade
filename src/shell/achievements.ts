@@ -25,6 +25,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "arcade.all-games", game: "arcade", title: "Komplettist", hint: "Jedes Spiel der Arcade einmal gespielt" },
   { id: "arcade.night-owl", game: "arcade", title: "Nachtschicht", hint: "Zwischen 2 und 5 Uhr gespielt", secret: true },
   { id: "arcade.duck-whisperer", game: "arcade", title: "Entenflüsterer", hint: "Eine Ente am See angeklickt", secret: true },
+
+  { id: "breakout.first-level", game: "breakout", title: "Durchbruch", hint: "Das erste Level in Breakout geschafft" },
+  { id: "breakout.flawless", game: "breakout", title: "Ohne Kratzer", hint: "Ein Breakout-Level ohne Lebensverlust geschafft" },
+  { id: "breakout.all-levels", game: "breakout", title: "Abgeräumt", hint: "Alle Level in Breakout geschafft" },
 ];
 
 interface AchievementState {

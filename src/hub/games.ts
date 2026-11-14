@@ -55,7 +55,7 @@ export const GAMES: GameEntry[] = [
     title: "Breakout",
     week: "KW46",
     dates: "9.–15. Nov",
-    status: "soon",
+    status: "ready",
     kind: "ts",
     tagline: "Ein Ball, eine Wand, und die Frage, wo genau er aufkommt.",
     tech: "Kreis-Rechteck-Kollision",
@@ -161,7 +161,9 @@ export function byId(id: string): GameEntry | undefined {
  * wenn jemand die Karte anklickt - die Startseite bleibt dadurch leicht,
  * auch wenn hier spaeter neun Eintraege stehen.
  *
- * Beispiel, sobald Breakout fertig ist:
- *   breakout: () => import("../games/breakout"),
+ * Neues Spiel eintragen, zum Beispiel:
+ *   tetris: () => import("../games/tetris"),
  */
-export const loaders: Record<string, () => Promise<{ default: new () => Game }>> = {};
+export const loaders: Record<string, () => Promise<{ default: new () => Game }>> = {
+  breakout: () => import("../games/breakout"),
+};
