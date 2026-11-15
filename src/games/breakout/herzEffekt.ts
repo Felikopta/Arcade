@@ -3,8 +3,10 @@
 //   0 –  50  Treffer:     Flash (weiß → rot), kompakter Funken-Burst, Herz erscheint weißglühend
 //  50 – 300  Zerstörung:  Herz staucht sich (Squash), streckt sich (Stretch) und explodiert
 //                         bei 220 ms in Bruchstücke, dazu eine kräftige Schockwelle
-// 300 – 650  Nachklingen: Bruchstücke verblassen und driften nach unten weg,
-//                         die Herzen oben in der Anzeige flackern (Callback)
+// 300 – 650  Nachklingen: Bruchstücke verblassen und driften nach unten weg
+//
+// Läuft gleichzeitig mit LebenEffekt (das kleine Herz in der Anzeige).
+// Das Wackeln übernimmt LebenEffekt, damit das Feld nicht doppelt wackelt.
 
 const SQUASH_START = 50;
 const STRETCH_START = 140;

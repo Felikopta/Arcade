@@ -5,8 +5,9 @@
  * Bildschirm kann. Deshalb rechnet hier alles in Pixel pro SEKUNDE (mal dt),
  * nicht mehr in Pixel pro Bild - das Spiel ist auf jedem Monitor gleich schnell.
  *
- * Das Spielfeld ist intern immer 800 x 600 gross (plus Anzeige-Leiste oben).
- * render() skaliert es passend in den Canvas, egal wie gross der gerade ist.
+ * Intern hat alles feste Koordinaten: Anzeige oben, darunter das Spielfeld
+ * (800 x 600) in einem Arcade-Rahmen mit Leuchtrand. render() skaliert das
+ * Ganze passend in den Canvas, egal wie gross der gerade ist.
  */
 
 import { fitCanvas, type Game } from "../../shell/loop";
@@ -14,16 +15,28 @@ import { Input } from "../../shell/input";
 import { getScore, submitScore } from "../../shell/save";
 import { unlock } from "../../shell/achievements";
 import { HerzEffekt } from "./herzEffekt";
+import { LebenEffekt } from "./lebenEffekt";
 import { Partikelsystem } from "./partikel";
 import { abprallVomSchlaeger, pruefeKollision } from "./kollision";
 
 const SPIEL_ID = "breakout";
 
-// Internes Koordinatensystem
+// ------------------------------------------------------------- Abmessungen
+
+// Spielfeld (alle Spielobjekte rechnen in diesen Koordinaten)
 const BREITE = 800;
 const FELD_HOEHE = 600;
-const HUD_HOEHE = 56; // Anzeige-Leiste ueber dem Spielfeld
-const HOEHE = HUD_HOEHE + FELD_HOEHE;
+
+// Drumherum: Anzeige oben, Platz fuer den Leuchtschein
+const HUD_HOEHE = 64;
+const GLOW_RAND = 40; // Platz neben und unter dem Feld, damit der Glow nicht abgeschnitten wird
+const FELD_X = GLOW_RAND; // linke obere Ecke des Spielfelds im Gesamtbild
+const FELD_Y = HUD_HOEHE + 12;
+const FELD_RADIUS = 22; // runde Ecken des Spielfelds
+const GESAMT_BREITE = BREITE + 2 * FELD_X;
+const GESAMT_HOEHE = FELD_Y + FELD_HOEHE + GLOW_RAND;
+
+// ------------------------------------------------------------- Spielwerte
 
 const BALL_TEMPO = 340; // Pixel pro Sekunde
 const BALL_RADIUS = 10;
@@ -34,17 +47,26 @@ const PUNKTE_PRO_ZIEGEL = 10;
 const BALL_START_X = BREITE / 2;
 const BALL_START_Y = FELD_HOEHE - 80;
 
-const ABSTAND = 6;
+const ABSTAND = 10;
 const ZIEGEL_HOEHE = 28;
 const RAND_OBEN = 60;
 // Eine Farbe pro Reihe (von oben nach unten)
 const ZIEGEL_FARBEN = ["#e5484d", "#e8772e", "#f5c04a", "#2da08c"];
 
-const FARBE_FELD = "#0c141f";
-const FARBE_TEXT = "#f1ece2";
-const FARBE_TEXT_BLASS = "rgba(224, 216, 202, 0.55)";
+// ----------------------------------------------------------------- Farben
+
+const FARBE_FELD = "#090c12";
+const FARBE_TEXT = "#ffffff";
+const FARBE_TEXT_BLASS = "#8b9ab3";
 const FARBE_HERZ = "#e5484d";
 const SCHRIFT = "Inter, system-ui, 'Segoe UI', sans-serif";
+
+// Position der Herzen in der Anzeige
+const HERZ_Y = 44;
+const HERZ_GROESSE = 19;
+function herzX(index: number): number {
+  return FELD_X + BREITE - 10 - (MAX_LEBEN - 1 - index) * 24;
+}
 
 // "#" = Ziegel, "." = Luecke
 const LEVELS: string[][] = [
@@ -74,6 +96,20 @@ const LEVELS: string[][] = [
   ],
 ];
 
+type Rgb = [number, number, number];
+
+/** "#e5484d" -> [229, 72, 77] */
+function hexZuRgb(hex: string): Rgb {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rgba([r, g, b]: Rgb, a: number): string {
+  return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a})`;
+}
+
+// ---------------------------------------------------------------- Klassen
+
 class Ziegel {
   sichtbar = true;
 
@@ -85,11 +121,45 @@ class Ziegel {
     public farbe: string,
   ) {}
 
+  /** Retro-Stein: flache Farbe, feine waagrechte Scanlines, dunkle Kante, weicher Schatten */
   zeichnen(ctx: CanvasRenderingContext2D): void {
     if (!this.sichtbar) return;
-    ctx.fillStyle = this.farbe;
-    ctx.fillRect(this.x, this.y, this.breite, this.hoehe);
+    zeichneRetroBlock(ctx, this.x, this.y, this.breite, this.hoehe, this.farbe);
   }
+}
+
+/** Gemeinsamer Look fuer Ziegel und Schlaeger, wie ein Bild auf einem alten Roehrenmonitor */
+function zeichneRetroBlock(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  farbe: string,
+): void {
+  ctx.save();
+
+  // weicher dunkler Schatten rundherum, hebt den Stein vom Hintergrund ab
+  ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
+  ctx.shadowBlur = 6;
+  ctx.fillStyle = farbe;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Scanlines: alle 3 Pixel eine duenne dunkle Linie
+  ctx.clip();
+  ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
+  for (let ly = y + 2; ly < y + h; ly += 3) {
+    ctx.fillRect(x, ly, w, 1);
+  }
+
+  // dunkle Kante innen
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.3)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
 }
 
 class Ball {
@@ -146,12 +216,22 @@ class Paddle {
     public y: number,
     public breite: number,
     public hoehe: number,
-    public farbe: string = "#f6efe6",
   ) {}
 
+  /** Glatte, abgerundete Leiste mit weichem Leuchten - bewusst anders als die Ziegel */
   zeichnen(ctx: CanvasRenderingContext2D): void {
-    ctx.fillStyle = this.farbe;
-    ctx.fillRect(this.x, this.y, this.breite, this.hoehe);
+    const { x, y, breite: w, hoehe: h } = this;
+    ctx.save();
+    ctx.shadowColor = "rgba(246, 239, 230, 0.45)";
+    ctx.shadowBlur = 14;
+    const verlauf = ctx.createLinearGradient(0, y, 0, y + h);
+    verlauf.addColorStop(0, "#ffffff");
+    verlauf.addColorStop(1, "#d9d1c4");
+    ctx.fillStyle = verlauf;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, h / 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   /** Maus/Touch: Mitte des Schlaegers unter den Zeiger */
@@ -182,43 +262,62 @@ function erstelleZiegel(level: string[]): Ziegel[] {
       if (level[reihe]?.[spalte] !== "#") continue;
       const x = ABSTAND + spalte * (breite + ABSTAND);
       const y = RAND_OBEN + reihe * (ZIEGEL_HOEHE + ABSTAND);
-      const farbe = ZIEGEL_FARBEN[reihe % ZIEGEL_FARBEN.length] ?? "orange";
+      const farbe = ZIEGEL_FARBEN[reihe % ZIEGEL_FARBEN.length] ?? "#e8772e";
       liste.push(new Ziegel(x, y, breite, ZIEGEL_HOEHE, farbe));
     }
   }
   return liste;
 }
 
-/** Kleines Herz fuer die Anzeige. (x, y) = Mitte, groesse = Breite in Pixel */
+/**
+ * Herz fuer die Anzeige. (x, y) = Mitte, groesse = Breite in Pixel.
+ * sx/sy verformen es (Squash & Stretch), weiss laesst es aufgluehen.
+ */
 function zeichneHerz(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   groesse: number,
   gefuellt: boolean,
+  sx = 1,
+  sy = 1,
+  weiss = 0,
 ): void {
   const s = groesse / 32;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sx, sy);
   ctx.beginPath();
   for (let i = 0; i <= 40; i++) {
     const t = (i / 40) * Math.PI * 2;
     const px = 16 * Math.pow(Math.sin(t), 3);
     const py = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-    if (i === 0) ctx.moveTo(x + px * s, y - py * s);
-    else ctx.lineTo(x + px * s, y - py * s);
+    if (i === 0) ctx.moveTo(px * s, -py * s);
+    else ctx.lineTo(px * s, -py * s);
   }
   ctx.closePath();
   if (gefuellt) {
     ctx.fillStyle = FARBE_HERZ;
+    if (weiss > 0) {
+      ctx.shadowColor = FARBE_HERZ;
+      ctx.shadowBlur = 14 * weiss;
+    }
     ctx.fill();
+    if (weiss > 0) {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = `rgba(255, 255, 255, ${weiss})`;
+      ctx.fill();
+    }
   } else {
     ctx.strokeStyle = "rgba(229, 72, 77, 0.5)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
+  ctx.restore();
 }
 
 // "spielen"     -> normales Spiel
-// "herzEffekt"  -> ein Leben ging verloren, der Herz-Effekt laeuft (Spiel pausiert)
+// "herzEffekt"  -> ein Leben ging verloren, der Effekt laeuft (Spiel pausiert)
 // "gameOver"    -> alle Leben weg, Bildschirm mit Neustart
 // "gewonnen"    -> alle Level geschafft, Bildschirm mit Neustart
 type Zustand = "spielen" | "herzEffekt" | "gameOver" | "gewonnen";
@@ -233,8 +332,6 @@ export default class Breakout implements Game {
 
   private punkte = 0;
   private leben = MAX_LEBEN;
-  /** Was die Anzeige gerade zeigt - haengt beim Herz-Effekt kurz hinterher */
-  private angezeigteLeben = MAX_LEBEN;
   private levelNummer = 0;
   private lebenVerlorenImLevel = false;
 
@@ -244,13 +341,16 @@ export default class Breakout implements Game {
   private ziegel: Ziegel[] = [];
   private readonly ball = new Ball(BALL_START_X, BALL_START_Y, BALL_RADIUS);
   private readonly paddle = new Paddle(BREITE / 2 - 70, FELD_HOEHE - 30, 140, 14);
+  // Beim Lebensverlust laufen zwei Effekte gleichzeitig:
+  // das grosse Herz in der Mitte des Feldes und das kleine Herz in der Anzeige
   private readonly herzEffekt = new HerzEffekt(BREITE / 2, FELD_HOEHE / 2, 6, BREITE, FELD_HOEHE);
+  private readonly effekt = new LebenEffekt();
   private readonly partikel = new Partikelsystem();
 
-  /** Zeitpunkt, zu dem die Herzen in der Anzeige zuletzt aufgeflackert sind */
-  private hudTrefferZeit = -Infinity;
+  /** Aktuelle Farbe des Leuchtrands - gleitet weich zur Zielfarbe */
+  private glow: Rgb = hexZuRgb(ZIEGEL_FARBEN[0] ?? "#e5484d");
 
-  // Wie das 800er-Spielfeld gerade im Canvas liegt (fuer die Umrechnung der Maus)
+  // Wie das Gesamtbild gerade im Canvas liegt (fuer die Umrechnung der Maus)
   private skala = 1;
   private versatzX = 0;
   private letzterZeigerX = NaN;
@@ -270,7 +370,6 @@ export default class Breakout implements Game {
   private neuesSpiel(): void {
     this.punkte = 0;
     this.leben = MAX_LEBEN;
-    this.angezeigteLeben = MAX_LEBEN;
     this.levelNummer = 0;
     this.lebenVerlorenImLevel = false;
     this.rekord = getScore(SPIEL_ID);
@@ -290,6 +389,7 @@ export default class Breakout implements Game {
   update(dt: number): void {
     this.zeit += dt * 1000;
     this.partikel.aktualisieren(dt);
+    this.aktualisiereGlow(dt);
 
     if (this.istSpielVorbei()) {
       // Leertaste, Enter, Klick oder Tippen startet neu
@@ -300,20 +400,43 @@ export default class Breakout implements Game {
 
     if (this.zustand === "spielen") {
       this.spielSchritt(dt);
-    } else if (this.zustand === "herzEffekt") {
-      this.herzEffekt.aktualisieren(this.zeit);
-      if (this.herzEffekt.fertig(this.zeit)) {
-        if (this.leben > 0) {
-          this.ball.zuruecksetzen(BALL_START_X, BALL_START_Y);
-          this.zustand = "spielen";
-        } else {
-          this.zustand = "gameOver";
-        }
+    } else if (
+      this.zustand === "herzEffekt" &&
+      this.effekt.fertig(this.zeit) &&
+      this.herzEffekt.fertig(this.zeit)
+    ) {
+      if (this.leben > 0) {
+        this.ball.zuruecksetzen(BALL_START_X, BALL_START_Y);
+        this.zustand = "spielen";
+      } else {
+        this.zustand = "gameOver";
       }
     }
 
     // "neu gedrueckt" gilt genau einen Logik-Schritt lang
     this.input.endOfStep();
+  }
+
+  /**
+   * Der Leuchtrand nimmt die Farbe der obersten Reihe an, in der noch Ziegel stehen.
+   * Beim Lebensverlust leuchtet er kurz rot.
+   */
+  private aktualisiereGlow(dt: number): void {
+    let ziel = this.glow;
+    if (this.zustand === "herzEffekt" && this.effekt.imTreffer(this.zeit)) {
+      ziel = hexZuRgb(FARBE_HERZ);
+    } else {
+      let oberster: Ziegel | undefined;
+      for (const z of this.ziegel) {
+        if (z.sichtbar && (!oberster || z.y < oberster.y)) oberster = z;
+      }
+      if (oberster) ziel = hexZuRgb(oberster.farbe);
+    }
+    // weich hinueber gleiten statt springen
+    const anteil = Math.min(1, dt * 5);
+    for (let i = 0; i < 3; i++) {
+      this.glow[i] = (this.glow[i] ?? 0) + ((ziel[i] ?? 0) - (this.glow[i] ?? 0)) * anteil;
+    }
   }
 
   private bewegeSchlaeger(dt: number): void {
@@ -322,7 +445,8 @@ export default class Breakout implements Game {
     const zeigerX = this.input.pointer.x;
     if (zeigerX !== this.letzterZeigerX) {
       if (!Number.isNaN(this.letzterZeigerX) || this.input.pointer.down) {
-        this.paddle.folgen((zeigerX - this.versatzX) / this.skala);
+        // Bildschirm-Pixel -> Spielfeld-Koordinaten
+        this.paddle.folgen((zeigerX - this.versatzX) / this.skala - FELD_X);
       }
       this.letzterZeigerX = zeigerX;
     }
@@ -340,15 +464,12 @@ export default class Breakout implements Game {
     if (ball.x + ball.radius >= BREITE) ball.vx = -Math.abs(ball.vx);
     if (ball.y - ball.radius <= 0) ball.vy = Math.abs(ball.vy);
 
-    // Ball unten raus: Leben weg, Herz-Effekt starten
+    // Ball unten raus: Leben weg, das betroffene Herz in der Anzeige zerbricht
     if (ball.y + ball.radius >= FELD_HOEHE) {
       this.leben--;
       this.lebenVerlorenImLevel = true;
-      // Die Anzeige oben aendert sich erst, wenn der Effekt ins Nachklingen uebergeht
-      this.herzEffekt.starten(this.zeit, () => {
-        this.angezeigteLeben = this.leben;
-        this.hudTrefferZeit = this.zeit;
-      });
+      this.herzEffekt.starten(this.zeit);
+      this.effekt.starten(this.zeit, herzX(this.leben), HERZ_Y);
       this.zustand = "herzEffekt";
       return;
     }
@@ -368,7 +489,7 @@ export default class Breakout implements Game {
       }
 
       ziegel.sichtbar = false;
-      // Die Bruchstuecke fliegen leicht in Ballrichtung mit (Faktor wie im Original: 4 px/Bild = 240 px/s)
+      // Die Bruchstuecke fliegen leicht in Ballrichtung mit
       this.partikel.ziegelbruch(
         ziegel.x, ziegel.y, ziegel.breite, ziegel.hoehe, ziegel.farbe,
         ball.vx / 60, ball.vy / 60,
@@ -409,20 +530,20 @@ export default class Breakout implements Game {
 
   // --------------------------------------------------------------- Zeichnen
 
-  /** Rechnet aus, wie das Spielfeld in den Canvas passt (zentriert, Seitenverhaeltnis bleibt) */
+  /** Rechnet aus, wie das Gesamtbild in den Canvas passt (zentriert, Seitenverhaeltnis bleibt) */
   private layout(): { versatzY: number } {
     const groesse = fitCanvas(this.ctx.canvas, this.ctx);
-    this.skala = Math.min(groesse.width / BREITE, groesse.height / HOEHE);
-    this.versatzX = (groesse.width - BREITE * this.skala) / 2;
-    return { versatzY: (groesse.height - HOEHE * this.skala) / 2 };
+    this.skala = Math.min(groesse.width / GESAMT_BREITE, groesse.height / GESAMT_HOEHE);
+    this.versatzX = (groesse.width - GESAMT_BREITE * this.skala) / 2;
+    return { versatzY: (groesse.height - GESAMT_HOEHE * this.skala) / 2 };
   }
 
   render(alpha: number): void {
     const ctx = this.ctx;
     const { versatzY } = this.layout();
-    const canvas = ctx.canvas;
+    const imEffekt = this.zustand === "herzEffekt";
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
     ctx.save();
     ctx.translate(this.versatzX, versatzY);
@@ -430,33 +551,98 @@ export default class Breakout implements Game {
 
     this.zeichneHud(ctx);
 
-    // Ab hier Spielfeld-Koordinaten: (0, 0) = linke obere Ecke des Feldes
-    ctx.translate(0, HUD_HOEHE);
-    ctx.beginPath();
-    ctx.rect(0, 0, BREITE, FELD_HOEHE);
-    ctx.clip(); // nichts ragt aus dem Feld, auch nicht beim Wackeln
+    // Rahmen und Spielfeld wackeln zusammen
+    const wackeln = imEffekt ? this.effekt.verwacklung(this.zeit) : { x: 0, y: 0 };
+    const blitz = imEffekt ? this.effekt.randBlitz(this.zeit) : 0;
 
-    ctx.fillStyle = FARBE_FELD;
-    ctx.fillRect(0, 0, BREITE, FELD_HOEHE);
-
-    // Spielfeld wackelt waehrend des Herz-Effekts
-    const wackeln =
-      this.zustand === "herzEffekt" ? this.herzEffekt.verwacklung(this.zeit) : { x: 0, y: 0 };
     ctx.save();
     ctx.translate(wackeln.x, wackeln.y);
-    for (const z of this.ziegel) z.zeichnen(ctx);
-    this.partikel.zeichnen(ctx);
-    if (this.zustand === "spielen") this.ball.zeichnen(ctx, alpha); // waehrend des Effekts ist der Ball weg
-    this.paddle.zeichnen(ctx);
+    this.zeichneGlow(ctx, blitz);
+    this.zeichneSpielfeld(ctx, alpha, blitz);
     ctx.restore();
 
-    if (this.zustand === "herzEffekt") {
-      this.herzEffekt.zeichnen(ctx, this.zeit);
-    } else if (this.zustand === "gameOver") {
+    // Fragmente des zerbrochenen Herzens fliegen ueber alles hinweg
+    if (imEffekt) this.effekt.zeichnen(ctx, this.zeit);
+
+    ctx.restore();
+  }
+
+  /**
+   * Ambient-Glow: ein weicher Lichtschein in der Farbe der obersten Ziegelreihe,
+   * gleichmaessig auf allen Seiten des Feldes. Kein harter Rand, nur diffuses Licht.
+   * Beim Lebensverlust wird er kurz kraeftiger.
+   */
+  private zeichneGlow(ctx: CanvasRenderingContext2D, blitz: number): void {
+    const atmen = 0.5 + 0.5 * Math.sin(this.zeit / 1400);
+    ctx.save();
+    ctx.shadowColor = rgba(this.glow, 0.22 + 0.04 * atmen + 0.35 * blitz);
+    ctx.shadowBlur = 42;
+    ctx.fillStyle = FARBE_FELD;
+    ctx.beginPath();
+    ctx.roundRect(FELD_X, FELD_Y, BREITE, FELD_HOEHE, FELD_RADIUS);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private zeichneSpielfeld(ctx: CanvasRenderingContext2D, alpha: number, blitz: number): void {
+    ctx.save();
+    ctx.translate(FELD_X, FELD_Y);
+
+    // Nichts ragt aus dem Feld
+    ctx.beginPath();
+    ctx.roundRect(0, 0, BREITE, FELD_HOEHE, FELD_RADIUS);
+    ctx.save();
+    ctx.clip();
+
+    // fast schwarz, oben ein Hauch heller
+    const grund = ctx.createLinearGradient(0, 0, 0, FELD_HOEHE);
+    grund.addColorStop(0, "#0c1018");
+    grund.addColorStop(1, FARBE_FELD);
+    ctx.fillStyle = grund;
+    ctx.fillRect(0, 0, BREITE, FELD_HOEHE);
+
+    for (const z of this.ziegel) z.zeichnen(ctx);
+    this.partikel.zeichnen(ctx);
+
+    // Waehrend des Hitfreeze bleibt der Ball noch kurz stehen, danach ist er weg
+    const ballSichtbar =
+      this.zustand === "spielen" ||
+      (this.zustand === "herzEffekt" && this.effekt.eingefroren(this.zeit));
+    if (ballSichtbar) this.ball.zeichnen(ctx, this.zustand === "spielen" ? alpha : 1);
+    this.paddle.zeichnen(ctx);
+
+    // Treffer: Rand des Spielfelds blitzt rot/weiss
+    if (blitz > 0) {
+      const rand = ctx.createRadialGradient(
+        BREITE / 2, FELD_HOEHE / 2, FELD_HOEHE * 0.35,
+        BREITE / 2, FELD_HOEHE / 2, BREITE * 0.65,
+      );
+      rand.addColorStop(0, "rgba(255, 60, 70, 0)");
+      rand.addColorStop(1, `rgba(255, 60, 70, ${0.6 * blitz})`);
+      ctx.fillStyle = rand;
+      ctx.fillRect(0, 0, BREITE, FELD_HOEHE);
+
+      ctx.strokeStyle = `rgba(255, 235, 235, ${0.8 * blitz})`;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(0, 0, BREITE, FELD_HOEHE);
+    }
+
+    // grosses Herz in der Mitte: Flash, Funken, Squash & Stretch, Explosion, Schockwelle
+    if (this.zustand === "herzEffekt") this.herzEffekt.zeichnen(ctx, this.zeit);
+
+    if (this.zustand === "gameOver") {
       this.zeichneEndbildschirm(ctx, "Game Over", "#e5484d");
     } else if (this.zustand === "gewonnen") {
       this.zeichneEndbildschirm(ctx, "Gewonnen!", "#2da08c");
     }
+    ctx.restore(); // Ende des Clippings
+
+    // haarfeine Kante, leicht in der Glow-Farbe getoent
+    ctx.strokeStyle = rgba(this.glow, 0.22 + 0.5 * blitz);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(0.5, 0.5, BREITE - 1, FELD_HOEHE - 1, FELD_RADIUS);
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -473,32 +659,39 @@ export default class Breakout implements Game {
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = "left";
     werte.forEach(([titel, wert], i) => {
-      const x = 8 + i * 190;
+      const x = FELD_X + i * 240;
       ctx.fillStyle = FARBE_TEXT_BLASS;
-      ctx.font = `600 11px ${SCHRIFT}`;
-      ctx.fillText(titel, x, 16);
+      ctx.font = `600 12px ${SCHRIFT}`;
+      ctx.fillText(titel, x, 22);
       ctx.fillStyle = FARBE_TEXT;
-      ctx.font = `700 24px ${SCHRIFT}`;
-      ctx.fillText(wert, x, 42);
+      ctx.font = `700 26px ${SCHRIFT}`;
+      ctx.fillText(wert, x, 52);
     });
 
     ctx.textAlign = "right";
     ctx.fillStyle = FARBE_TEXT_BLASS;
-    ctx.font = `600 11px ${SCHRIFT}`;
-    ctx.fillText("LEBEN", BREITE - 8, 16);
-
-    // Leben verloren: Herzen zucken kurz zusammen und flackern (500 ms)
-    const t = (this.zeit - this.hudTrefferZeit) / 500;
-    let groesse = 22;
-    if (t >= 0 && t < 1) {
-      groesse *= 1 + 0.35 * Math.cos(t * Math.PI * 3) * (1 - t);
-      ctx.globalAlpha = Math.floor(t * 8) % 2 === 1 ? 0.35 : 1;
-    }
-    for (let i = 0; i < MAX_LEBEN; i++) {
-      const x = BREITE - 20 - (MAX_LEBEN - 1 - i) * 30;
-      zeichneHerz(ctx, x, 33, groesse, i < this.angezeigteLeben);
-    }
+    ctx.font = `600 12px ${SCHRIFT}`;
+    ctx.fillText("LEBEN", FELD_X + BREITE, 22);
     ctx.restore();
+
+    const imEffekt = this.zustand === "herzEffekt";
+    const flackern = imEffekt && this.effekt.flackern(this.zeit);
+
+    for (let i = 0; i < MAX_LEBEN; i++) {
+      const x = herzX(i);
+      if (imEffekt && i === this.leben) {
+        // das Herz, das gerade verloren geht: verformt sich und platzt
+        const h = this.effekt.herz(this.zeit);
+        if (h.sichtbar) zeichneHerz(ctx, x, HERZ_Y, HERZ_GROESSE, true, h.sx, h.sy, h.weiss);
+        else zeichneHerz(ctx, x, HERZ_Y, HERZ_GROESSE, false);
+      } else if (i < this.leben) {
+        // verbleibende Herzen flackern einmal kurz auf
+        const s = flackern ? 1.15 : 1;
+        zeichneHerz(ctx, x, HERZ_Y, HERZ_GROESSE, true, s, s, flackern ? 0.6 : 0);
+      } else {
+        zeichneHerz(ctx, x, HERZ_Y, HERZ_GROESSE, false);
+      }
+    }
   }
 
   /** Halbdurchsichtige Flaeche mit Titel, Punkten und Neustart-Hinweis */

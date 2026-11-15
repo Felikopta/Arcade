@@ -509,8 +509,11 @@ a.card:hover .card-action {
   background: #0c141f;
 }
 
+/* Der Canvas bekommt beim Start automatisch den Fokus (fuer die Tastatur).
+   Ein Rahmen darum waere nur stoerend - man sieht ja, dass das Spiel laeuft. */
+.stage-canvas:focus,
 .stage-canvas:focus-visible {
-  outline: 2px solid var(--sun);
+  outline: none;
 }
 
 .stage-missing {
