@@ -96,7 +96,8 @@ async function openStage(targets: RouterTargets, game: GameEntry) {
 
   if (game.kind !== "ts") {
     const frame = document.createElement("iframe");
-    frame.className = "stage-frame";
+    // Unity-Spiele bekommen die volle Breite - EconomySim schaltet erst ab 1.4:1 auf sein PC-Layout.
+    frame.className = game.kind === "unity" ? "stage-frame stage-frame-wide" : "stage-frame";
     frame.title = game.title;
     frame.allow = "autoplay; fullscreen; gamepad";
     frame.src = `${import.meta.env.BASE_URL}games/${game.build}/index.html`;

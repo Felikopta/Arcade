@@ -12,7 +12,8 @@ vorigen noch nicht nötig war — Kollisionserkennung, Wegfindung, Physik,
 Spielbaum-Suche, Rendering ohne 3D-Bibliothek.
 
 Gebaut ohne Engine und ohne Framework: Canvas 2D und TypeScript, der Cookie
-Clicker als schlichte HTML-Seite. Die Canvas-Spiele teilen sich dieselbe
+Clicker als schlichte HTML-Seite. Einzige Ausnahme ist EconomySim, ein
+Wirtschaftsspiel in Unity, das als WebGL-Build im iframe läuft. Die Canvas-Spiele teilen sich dieselbe
 Game-Shell mit festem Zeitschritt — die Logik läuft deshalb auf jedem Gerät
 exakt gleich schnell, egal ob der Bildschirm 30 oder 144 Bilder pro Sekunde
 zeichnet.
@@ -27,7 +28,7 @@ Spielstände und Highscores bleiben im Browser.
 |---|---|---|
 | Cookie Clicker | Offline-Fortschritt, sehr große Zahlen | spielbar |
 | Breakout | Kreis-Rechteck-Kollision | spielbar |
-| Market Sim | Angebot und Nachfrage, die sich einpendeln | geplant |
+| EconomySim | Unity 6 im Browser, Offline-Einkommen, Spielstand in IndexedDB | spielbar |
 | Tetris | SRS, 7-Bag, Lock-Delay | geplant |
 | Tower Defense | Flow-Field per Breitensuche | geplant |
 | Minesweeper | Constraint-Solver, immer lösbar ohne Raten | geplant |
@@ -37,4 +38,4 @@ Spielstände und Highscores bleiben im Browser.
 
 ## Technik
 
-TypeScript · Canvas 2D · Vite · Vitest · GitHub Pages
+TypeScript · Canvas 2D · Unity WebGL · Vite · Vitest · GitHub Pages

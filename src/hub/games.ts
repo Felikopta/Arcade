@@ -62,16 +62,19 @@ export const GAMES: GameEntry[] = [
     accent: "#e07a4f",
   },
   {
+    // id und build bleiben "marketsim" - daran haengen Spielstand-Highscore und Erfolge.
     id: "marketsim",
-    title: "Market Sim",
+    title: "EconomySim",
     week: "KW47",
     dates: "16.–22. Nov",
-    status: "soon",
+    status: "ready",
     kind: "unity",
-    tagline: "Angebot, Nachfrage, und ein Markt der sich selbst einpendelt.",
-    tech: "Unity-WebGL auf die Seite bringen",
+    tagline: "Vom Taschengeld an die Spitze der Reichenliste – und das Geld arbeitet weiter, während du weg bist.",
+    tech: "Unity 6 im Browser, Spielstand in IndexedDB, Offline-Einkommen",
     accent: "#7d6aa8",
     build: "marketsim",
+    // Net Worth in Dollar - schreibt das Spiel bei jedem Speichern (WebPlatform.cs).
+    readScore: () => readSaveNumber("economySim.stats.v1", "netWorth"),
   },
   {
     id: "tetris",

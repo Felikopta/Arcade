@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#2e1f3e">
+  <meta name="description" content="EconomySim – from pocket money to the top of the rich list. A cozy economy game by Felix.">
+  <title>EconomySim</title>
+  <link rel="icon" type="image/png" href="TemplateData/favicon.png">
+  <link rel="stylesheet" href="TemplateData/style.css">
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" tabindex="-1" aria-label="EconomySim"></canvas>
+  </div>
+
+  <div id="loader" role="status" aria-live="polite">
+    <div class="loader-card">
+      <img class="loader-bear" src="TemplateData/bear.png" alt="">
+      <h1 class="loader-title">EconomySim</h1>
+      <p class="loader-tagline">From pocket money to the top of the rich list.</p>
+      <div class="loader-bar" aria-hidden="true"><div id="loader-fill"></div></div>
+      <p id="loader-text" class="loader-text">Opening the bank&hellip;</p>
+      <p id="loader-error" class="loader-error" hidden></p>
+    </div>
+    <p class="loader-foot">v1.0 &middot; made by Felix</p>
+  </div>
+
+  <script>
+    var canvas = document.querySelector("#unity-canvas");
+    var loader = document.querySelector("#loader");
+    var fill = document.querySelector("#loader-fill");
+    var text = document.querySelector("#loader-text");
+    var errorBox = document.querySelector("#loader-error");
+
+    var steps = ["Opening the bank…", "Printing pocket money…", "Waking up the market…", "Polishing the coins…"];
+
+    // Nur echte Fehler zeigen - Warnungen (z.B. zur Dekomprimierung auf GitHub Pages) landen in der Konsole.
+    function unityShowBanner(msg, type) {
+      if (type === "error") {
+        errorBox.textContent = msg;
+        errorBox.hidden = false;
+        loader.classList.remove("is-done");
+      } else {
+        console.warn("[EconomySim]", msg);
+      }
+    }
+
+    var buildUrl = "Build";
+    var loaderUrl = buildUrl + "/WebGL.loader.js";
+    var config = {
+      arguments: [],
+      dataUrl: buildUrl + "/WebGL.data.unityweb",
+      frameworkUrl: buildUrl + "/WebGL.framework.js.unityweb",
+      codeUrl: buildUrl + "/WebGL.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "Felik",
+      productName: "EconomySim",
+      productVersion: "1.0",
+      showBanner: unityShowBanner,
+      // Scharf, aber auf 4K-Bildschirmen nicht unnötig teuer
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+    };
+
+    if (!window.WebAssembly || !document.createElement("canvas").getContext("webgl2")) {
+      unityShowBanner("Your browser can't run this game (WebGL 2 missing). Try a current Chrome, Firefox, Edge or Safari.", "error");
+      text.textContent = "";
+    } else {
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          var p = Math.max(0.03, progress);
+          fill.style.width = (p * 100).toFixed(0) + "%";
+          text.textContent = progress >= 0.9 ? "Almost there…" : steps[Math.min(steps.length - 1, Math.floor(progress * steps.length))];
+        }).then(function (instance) {
+          window.unityInstance = instance;
+          fill.style.width = "100%";
+          loader.classList.add("is-done");
+          setTimeout(function () { loader.hidden = true; }, 450);
+          canvas.focus();
+        }).catch(function (message) {
+          unityShowBanner(String(message), "error");
+        });
+      };
+      script.onerror = function () {
+        unityShowBanner("The game files could not be loaded. Please reload the page.", "error");
+      };
+      document.body.appendChild(script);
+    }
+
+    // Klick ins Spiel holt den Tastatur-Fokus (wichtig im Arcade-iframe)
+    canvas.addEventListener("pointerdown", function () { canvas.focus(); });
+  </script>
+</body>
+</html>
