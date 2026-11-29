@@ -6,7 +6,6 @@
  */
 
 import { run, type Running } from "../shell/loop";
-import { Input } from "../shell/input";
 import { markPlayed } from "../shell/achievements";
 import { submitScore } from "../shell/save";
 import { GAMES, byId, loaders, type GameEntry } from "./games";
@@ -21,7 +20,6 @@ export interface RouterTargets {
 const ANCHORS = new Set(["spiele", "erfolge"]);
 
 let running: Running | null = null;
-let input: Input | null = null;
 let showing: "hub" | "stage" | null = null;
 /** Das Spiel auf der Buehne, damit beim Verlassen sein Stand gelesen werden kann. */
 let current: GameEntry | null = null;
@@ -121,13 +119,10 @@ async function openStage(targets: RouterTargets, game: GameEntry) {
   // Der Hash kann sich waehrend des Ladens schon wieder geaendert haben.
   if (location.hash.slice(1) !== game.id) return;
 
-  input = new Input(canvas);
   running = run(new module.default(), canvas);
 }
 
 function stopCurrent() {
   running?.stop();
   running = null;
-  input?.dispose();
-  input = null;
 }

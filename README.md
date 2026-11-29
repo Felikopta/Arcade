@@ -1,7 +1,7 @@
 # Arcade
 
-Eine Spielhalle im Browser. Neun selbst gebaute Spiele, alle direkt spielbar,
-nichts zu installieren.
+Eine Spielhalle im Browser mit selbst gebauten Spielen, direkt spielbar und
+ohne Installation. Drei sind schon fertig, sechs weitere folgen bis Jänner.
 
 **→ [felikopta.github.io/Arcade](https://felikopta.github.io/Arcade/)**
 
@@ -34,7 +34,7 @@ Spielstände und Highscores bleiben im Browser.
 | Minesweeper | Constraint-Solver, immer lösbar ohne Raten | geplant |
 | Verlet-Puzzle | Verlet-Integration, Seile und Tücher | geplant |
 | Raycaster | DDA und Projektion, 3D ohne 3D-Engine | geplant |
-| Ultimate Tic-Tac-Toe | Minimax mit Alpha-Beta-Pruning | geplant |
+| RTS + Ultimate Tic-Tac-Toe | Unity-WebGL mit Flow-Field, Minimax mit Alpha-Beta-Pruning | geplant |
 
 ## Technik
 

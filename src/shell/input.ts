@@ -2,8 +2,9 @@
  * Eine Eingabe-API fuer Tastatur, Maus und Touch.
  *
  * Spiele fragen Zustaende ab (down / pressed) statt Events zu abonnieren.
- * "pressed" gilt genau einen Logik-Schritt lang, danach muss das Spiel
- * endOfStep() rufen - das macht die Shell am Ende von update().
+ * "pressed" gilt genau einen Logik-Schritt lang: Das Spiel ruft am Ende
+ * seines update() selbst endOfStep() - die Shell (loop.ts) tut das nicht.
+ * Jedes Spiel legt sein Input im init() an und gibt es im dispose() frei.
  */
 
 export type Action = "up" | "down" | "left" | "right" | "a" | "b" | "pause";
@@ -110,7 +111,7 @@ export class Input {
     };
   }
 
-  /** Ruft die Shell am Ende jedes update(): loescht die "neu gedrueckt"-Markierungen. */
+  /** Ruft das Spiel am Ende jedes update(): loescht die "neu gedrueckt"-Markierungen. */
   endOfStep(): void {
     this.fresh.clear();
     this.pointer.pressed = false;
