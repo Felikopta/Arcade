@@ -6,7 +6,8 @@
  * endOfStep() rufen - das macht die Shell am Ende von update().
  */
 
-export type Action = "up" | "down" | "left" | "right" | "a" | "b" | "pause";
+/** "c" ist ein dritter Knopf ohne Standardbelegung - Spiele mit eigenen Bindings nutzen ihn (Tetris: Halten). */
+export type Action = "up" | "down" | "left" | "right" | "a" | "b" | "c" | "pause";
 
 const DEFAULT_BINDINGS: Record<string, Action> = {
   ArrowUp: "up",

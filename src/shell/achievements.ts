@@ -29,6 +29,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "breakout.first-level", game: "breakout", title: "Durchbruch", hint: "Das erste Level in Breakout geschafft" },
   { id: "breakout.flawless", game: "breakout", title: "Ohne Kratzer", hint: "Ein Breakout-Level ohne Lebensverlust geschafft" },
   { id: "breakout.all-levels", game: "breakout", title: "Abgeräumt", hint: "Alle Level in Breakout geschafft" },
+
+  { id: "tetris.tetris", game: "tetris", title: "Vierer", hint: "In Tetris vier Reihen auf einmal abgeräumt" },
+  { id: "tetris.t-spin", game: "tetris", title: "Drehwurm", hint: "Mit einem T-Spin Reihen abgeräumt" },
+  { id: "tetris.level-10", game: "tetris", title: "Überschall", hint: "In Tetris Level 10 erreicht" },
+  { id: "tetris.perfect-clear", game: "tetris", title: "Tabula rasa", hint: "Das ganze Tetris-Feld leer geräumt", secret: true },
 ];
 
 interface AchievementState {
