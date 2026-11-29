@@ -1,0 +1,23 @@
+name: Rangliste wach halten
+
+# Supabase pausiert Gratis-Projekte nach einer Woche ohne Zugriffe.
+# Eine Abfrage am Tag reicht, damit das nie passiert.
+on:
+  schedule: [{ cron: "17 4 * * *" }]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    # Ohne eingetragene Variablen (Rangliste noch nicht eingerichtet) passiert nichts.
+    if: ${{ vars.RANGLISTE_URL != '' && vars.RANGLISTE_KEY != '' }}
+    steps:
+      - run: |
+          curl --fail --silent --show-error --output /dev/null \
+            -H "apikey: $KEY" \
+            "$URL/rest/v1/scores?select=game&limit=1"
+        env:
+          URL: ${{ vars.RANGLISTE_URL }}
+          KEY: ${{ vars.RANGLISTE_KEY }}

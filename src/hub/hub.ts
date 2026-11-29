@@ -6,6 +6,8 @@
 import { GAMES, type GameEntry } from "./games";
 import { getScore } from "../shell/save";
 import { ACHIEVEMENTS, isUnlocked, playedGames, progress, unlock } from "../shell/achievements";
+import { ranglisteAktiv } from "../shell/leaderboard";
+import { ranglistePanel } from "./rangliste";
 
 const STATUS_LABEL: Record<GameEntry["status"], string> = {
   ready: "spielbar",
@@ -25,7 +27,10 @@ export function renderHub(root: HTMLElement): void {
   unlock("arcade.first-visit");
 
   root.innerHTML = "";
-  root.append(header(), gameGrid(), achievementPanel(), footer());
+  root.append(header(), gameGrid());
+  // Ohne eingetragenes Supabase-Projekt gibt es keine Rangliste, sonst stuende dort nur ein Fehler.
+  if (ranglisteAktiv()) root.append(ranglistePanel());
+  root.append(achievementPanel(), footer());
 }
 
 // ------------------------------------------------------------------- Kopf
@@ -130,7 +135,11 @@ function footer(): HTMLElement {
   el.className = "hub-footer";
   el.innerHTML = `
     <span>Impressum: ${IMPRESSUM} · Private Hobbyseite, keine Werbung, kein Verkauf.</span>
-    <span>Keine Cookies, kein Tracking. Spielstände bleiben in deinem Browser.</span>
+    <span>${
+      ranglisteAktiv()
+        ? "Keine Cookies, kein Tracking. Spielstände bleiben in deinem Browser, außer du trägst dich selbst in die Rangliste ein (Name und Punkte, gespeichert bei Supabase in der EU)."
+        : "Keine Cookies, kein Tracking. Spielstände bleiben in deinem Browser."
+    }</span>
   `;
   return el;
 }

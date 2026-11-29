@@ -427,6 +427,103 @@ a.card:hover .card-action {
   color: var(--sun);
 }
 
+/* ------------------------------------------------------------ Rangliste */
+
+.rl-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.2rem;
+}
+
+.rangliste button {
+  font: inherit;
+  font-size: 0.86rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.rangliste button[aria-selected="true"],
+.rangliste .rl-senden {
+  border-color: rgba(233, 179, 106, 0.5);
+  background: rgba(233, 179, 106, 0.16);
+  color: var(--sun);
+}
+
+.rangliste button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rl-liste {
+  margin: 1.1rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.92rem;
+}
+
+.rl-liste li {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  gap: 0.6rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.6rem;
+  color: var(--ink-soft);
+}
+
+.rl-liste li.is-ich {
+  background: rgba(233, 179, 106, 0.12);
+  color: var(--ink);
+}
+
+.rl-liste li.rl-leer {
+  display: block;
+  color: var(--ink-faint);
+}
+
+.rl-platz {
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.rl-punkte {
+  font-variant-numeric: tabular-nums;
+}
+
+.rl-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.rl-mein {
+  flex: 1 1 100%;
+}
+
+.rl-name {
+  font: inherit;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--ink);
+  width: min(100%, 12rem);
+}
+
+.rl-meldung {
+  color: var(--ink-faint);
+}
+
 .hub-footer {
   display: flex;
   flex-wrap: wrap;
