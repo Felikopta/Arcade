@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   besteEintraege,
   eintragen,
+  formatWert,
   identitaetsSpeicher,
   meineIdentitaet,
   nameGueltig,
@@ -87,5 +88,16 @@ describe("Server", () => {
     expect(await eintragen("tetris", 0, ICH, v)).toEqual({ ok: false, fehler: "wert" });
     expect(await eintragen("tetris", 10, { ...ICH, name: "x" }, v)).toEqual({ ok: false, fehler: "name" });
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("formatWert", () => {
+  it("zeigt Arcade-Punkte mit Tausender-Trennung", () => {
+    expect(formatWert("tetris", 12345)).toMatch(/^12\s345$/);
+  });
+
+  it("zeigt EconomySim in Dollar, grosse Werte kompakt", () => {
+    expect(formatWert("marketsim", 950)).toBe("950 $");
+    expect(formatWert("marketsim", 2_500_000_000)).toMatch(/^2,5\sMrd\. \$$/);
   });
 });

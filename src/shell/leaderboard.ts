@@ -19,7 +19,7 @@ export const RANGLISTE_URL = "https://lkvhsniygcbywtvkgiks.supabase.co";
 export const RANGLISTE_KEY = "sb_publishable_yrhcp-DhSYgI-SQ6q4WhvA_hfLSO8ya";
 
 /** Spiele mit Rangliste. Muss zu spiel_grenzen in supabase/rangliste.sql passen. */
-export const RANGLISTEN_SPIELE = ["breakout", "tetris"] as const;
+export const RANGLISTEN_SPIELE = ["breakout", "tetris", "marketsim"] as const;
 
 export interface Eintrag {
   name: string;
@@ -27,7 +27,8 @@ export interface Eintrag {
 }
 
 export type Antwort =
-  | { ok: true; rang: number; bestwert: number }
+  /** gebremst: Der Server hat einen grossen Sprung gedeckelt (EconomySim), spaeter geht mehr. */
+  | { ok: true; rang: number; bestwert: number; gebremst?: boolean }
   | { ok: false; fehler: string };
 
 /** Die Codes aus submit_score, fuer Menschen. */
@@ -41,6 +42,16 @@ export const FEHLERTEXT: Record<string, string> = {
   zu_schnell: "Kurz warten, dann nochmal.",
   netz: "Die Rangliste ist gerade nicht erreichbar.",
 };
+
+const kompakt = new Intl.NumberFormat("de-AT", { notation: "compact", maximumFractionDigits: 1 });
+
+/** Wie ein Wert in der Rangliste steht. EconomySim zaehlt Dollar, die schnell sehr gross werden. */
+export function formatWert(gameId: string, wert: number): string {
+  if (gameId === "marketsim") {
+    return `${wert >= 1_000_000 ? kompakt.format(wert) : wert.toLocaleString("de-AT")} $`;
+  }
+  return wert.toLocaleString("de-AT");
+}
 
 const NAME_MUSTER = /^[A-Za-z0-9_ÄÖÜäöüß]{3,16}$/;
 

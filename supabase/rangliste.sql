@@ -40,10 +40,31 @@ create table if not exists public.spiel_grenzen (
   max_score bigint not null
 );
 
+-- Sprungbremse fuer Spiele, deren Wert im Browser leicht zu faelschen ist (EconomySim).
+-- Ab sprung_ab darf ein Name seinen Bestwert pro Stunde seit dem letzten Eintrag
+-- hoechstens um sprung_faktor vervielfachen. Leer = keine Bremse.
+alter table public.spiel_grenzen add column if not exists sprung_ab     bigint;
+alter table public.spiel_grenzen add column if not exists sprung_faktor numeric;
+-- Mindestabstand zwischen zwei Eintraegen eines Namens in diesem Spiel.
+alter table public.spiel_grenzen add column if not exists pause_sekunden integer not null default 10;
+
 insert into public.spiel_grenzen (game, max_score) values
   ('breakout', 1080),    -- 108 Ziegel in 4 Levels, je 10 Punkte
   ('tetris',   9999999)  -- grosszuegig, eine echte Partie bleibt weit darunter
 on conflict (game) do nothing;
+
+-- EconomySim: Wert = Net Worth in Dollar. Die Reichenliste im Spiel endet bei echten
+-- Milliardaeren (Forbes, um die 500 Mrd.). Zehn Billionen laesst Luft nach oben, mehr nicht.
+-- Ab einer Milliarde greift die Sprungbremse: ein neuer Name startet bei hoechstens
+-- 1 Mrd., danach hoechstens x10 pro Stunde. Ganz oben (10 Billionen) ist man so
+-- fruehestens nach vier Stunden. Dazu nur ein Eintrag pro Minute.
+insert into public.spiel_grenzen (game, max_score, sprung_ab, sprung_faktor, pause_sekunden) values
+  ('marketsim', 10000000000000, 1000000000, 10, 60)
+on conflict (game) do update
+  set max_score = excluded.max_score,
+      sprung_ab = excluded.sprung_ab,
+      sprung_faktor = excluded.sprung_faktor,
+      pause_sekunden = excluded.pause_sekunden;
 
 -- Woerter, die in keinem Namen vorkommen duerfen (Teilwort-Vergleich, Kleinbuchstaben).
 -- Im Dashboard unter "Table Editor" beliebig ergaenzen.
@@ -75,7 +96,7 @@ revoke all on public.spieler, public.gesperrte_woerter from anon, authenticated;
 
 -- ------------------------------------------------------------------ Funktion
 
--- Antwort immer als JSON: {"ok": true, "rang": 3, "bestwert": 1200}
+-- Antwort immer als JSON: {"ok": true, "rang": 3, "bestwert": 1200, "gebremst": false}
 -- oder {"ok": false, "fehler": "<code>"}. Die Codes uebersetzt src/shell/leaderboard.ts.
 create or replace function public.submit_score(
   p_game  text,
@@ -91,14 +112,20 @@ declare
   v_name     text := btrim(coalesce(p_name, ''));
   v_key      text := lower(btrim(coalesce(p_name, '')));
   v_hash     text;
+  v_grenze   record;
   v_max      bigint;
+  v_stunden  numeric;
+  v_erlaubt  numeric;
+  v_wert     bigint;
+  v_gebremst boolean := false;
   v_besitzer text;
   v_alt      record;
   v_best     bigint;
   v_rang     bigint;
 begin
   -- Spiel bekannt? Wert im moeglichen Bereich?
-  select max_score into v_max from spiel_grenzen where game = p_game;
+  select * into v_grenze from spiel_grenzen where game = p_game;
+  v_max := v_grenze.max_score;
   if v_max is null then
     return json_build_object('ok', false, 'fehler', 'spiel');
   end if;
@@ -130,24 +157,44 @@ begin
     return json_build_object('ok', false, 'fehler', 'name_vergeben');
   end if;
 
-  -- Nur ein Eintrag alle 10 Sekunden pro Name und Spiel.
+  -- Nur ein Eintrag alle paar Sekunden pro Name und Spiel (Standard 10, EconomySim 60).
   select score, aktualisiert into v_alt from scores where game = p_game and name_key = v_key;
-  if found and v_alt.aktualisiert > now() - interval '10 seconds' then
+  if found and v_alt.aktualisiert > now() - make_interval(secs => coalesce(v_grenze.pause_sekunden, 10)) then
     return json_build_object('ok', false, 'fehler', 'zu_schnell');
+  end if;
+
+  -- Sprungbremse: Werte ueber sprung_ab werden nicht abgelehnt, sondern gedeckelt.
+  -- Ein neuer Name startet hoechstens bei sprung_ab, danach waechst der erlaubte Wert
+  -- um sprung_faktor pro Stunde seit der letzten Verbesserung. Wer ehrlich viel hat,
+  -- traegt einfach spaeter nochmal ein; wer faelscht, kommt nicht in einem Satz nach oben.
+  v_wert := p_score;
+  if v_grenze.sprung_faktor is not null and v_grenze.sprung_ab is not null and p_score > v_grenze.sprung_ab then
+    if found then
+      v_stunden := extract(epoch from (now() - v_alt.aktualisiert)) / 3600;
+      v_erlaubt := v_alt.score::numeric * power(v_grenze.sprung_faktor, least(v_stunden, 40));
+    else
+      v_erlaubt := 0;
+    end if;
+    v_erlaubt := greatest(v_erlaubt, v_grenze.sprung_ab::numeric);
+    if p_score > v_erlaubt then
+      v_wert := floor(v_erlaubt)::bigint;
+      v_gebremst := true;
+    end if;
   end if;
 
   -- Nur besser ersetzt schlechter.
   insert into scores (game, name_key, name, score)
-  values (p_game, v_key, v_name, p_score)
+  values (p_game, v_key, v_name, v_wert)
   on conflict (game, name_key) do update
     set score = greatest(scores.score, excluded.score),
         name = excluded.name,
-        aktualisiert = now();
+        -- Zeitpunkt der letzten Verbesserung: entscheidet Gleichstaende und die Sprungbremse.
+        aktualisiert = case when excluded.score > scores.score then now() else scores.aktualisiert end;
 
   select score into v_best from scores where game = p_game and name_key = v_key;
   select count(*) + 1 into v_rang from scores where game = p_game and score > v_best;
 
-  return json_build_object('ok', true, 'rang', v_rang, 'bestwert', v_best);
+  return json_build_object('ok', true, 'rang', v_rang, 'bestwert', v_best, 'gebremst', v_gebremst);
 end;
 $$;
 
