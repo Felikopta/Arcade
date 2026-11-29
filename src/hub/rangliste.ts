@@ -1,0 +1,154 @@
+/**
+ * Das Ranglisten-Panel auf der Startseite: Top 10 pro Spiel und ein Knopf,
+ * der den lokalen Bestwert unter dem eigenen Namen eintraegt.
+ */
+
+import { byId } from "./games";
+import { getScore } from "../shell/save";
+import {
+  FEHLERTEXT,
+  RANGLISTEN_SPIELE,
+  besteEintraege,
+  eintragen,
+  identitaetsSpeicher,
+  meineIdentitaet,
+  nameGueltig,
+  type Eintrag,
+} from "../shell/leaderboard";
+
+const speicher = identitaetsSpeicher();
+
+function escape(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+const zahl = (n: number) => n.toLocaleString("de-AT");
+
+export function ranglistePanel(): HTMLElement {
+  const el = document.createElement("section");
+  el.className = "panel rangliste";
+  el.id = "rangliste";
+
+  let spiel: string = RANGLISTEN_SPIELE[0];
+
+  el.innerHTML = `
+    <details>
+      <summary>
+        <span class="panel-title">Rangliste</span>
+        <span class="panel-count">weltweit</span>
+      </summary>
+      <div class="rl-tabs" role="tablist">
+        ${RANGLISTEN_SPIELE.map(
+          (id) => `<button type="button" role="tab" data-spiel="${id}">${escape(byId(id)?.title ?? id)}</button>`,
+        ).join("")}
+      </div>
+      <ol class="rl-liste" aria-live="polite"></ol>
+      <form class="rl-form">
+        <span class="rl-mein"></span>
+        <input class="rl-name" name="name" maxlength="16" autocomplete="nickname" placeholder="Dein Name" aria-label="Dein Name" />
+        <button type="submit" class="rl-senden">Eintragen</button>
+        <span class="rl-meldung" role="status"></span>
+      </form>
+    </details>
+  `;
+
+  const details = el.querySelector("details")!;
+  const liste = el.querySelector<HTMLOListElement>(".rl-liste")!;
+  const form = el.querySelector<HTMLFormElement>(".rl-form")!;
+  const mein = el.querySelector<HTMLElement>(".rl-mein")!;
+  const nameFeld = el.querySelector<HTMLInputElement>(".rl-name")!;
+  const senden = el.querySelector<HTMLButtonElement>(".rl-senden")!;
+  const meldung = el.querySelector<HTMLElement>(".rl-meldung")!;
+
+  function zeigeListe(eintraege: Eintrag[] | null) {
+    const ich = speicher.load().name.toLowerCase();
+    if (eintraege === null) {
+      liste.innerHTML = `<li class="rl-leer">${FEHLERTEXT.netz}</li>`;
+    } else if (eintraege.length === 0) {
+      liste.innerHTML = `<li class="rl-leer">Noch niemand eingetragen. Sei die Nummer 1.</li>`;
+    } else {
+      liste.innerHTML = eintraege
+        .map(
+          (e, i) => `
+          <li class="${e.name.toLowerCase() === ich ? "is-ich" : ""}">
+            <span class="rl-platz">${i + 1}</span>
+            <span class="rl-spieler">${escape(e.name)}</span>
+            <span class="rl-punkte">${zahl(e.score)}</span>
+          </li>`,
+        )
+        .join("");
+    }
+  }
+
+  function zeigeFormular() {
+    const ich = speicher.load();
+    const best = getScore(spiel);
+    nameFeld.hidden = ich.name !== "";
+    if (best <= 0) {
+      mein.textContent = "Spiel erst eine Runde, dann kannst du deinen Bestwert eintragen.";
+      senden.disabled = true;
+    } else {
+      mein.textContent = ich.name
+        ? `Dein Bestwert: ${zahl(best)} als ${ich.name}`
+        : `Dein Bestwert: ${zahl(best)}`;
+      senden.disabled = false;
+    }
+  }
+
+  async function lade() {
+    el.querySelectorAll<HTMLButtonElement>(".rl-tabs button").forEach((b) => {
+      b.setAttribute("aria-selected", String(b.dataset.spiel === spiel));
+    });
+    meldung.textContent = "";
+    zeigeFormular();
+    liste.innerHTML = `<li class="rl-leer">Lädt …</li>`;
+    const gewaehlt = spiel;
+    const eintraege = await besteEintraege(gewaehlt);
+    if (gewaehlt === spiel) zeigeListe(eintraege);
+  }
+
+  el.querySelector(".rl-tabs")!.addEventListener("click", (ev) => {
+    const id = (ev.target as HTMLElement).closest<HTMLButtonElement>("button")?.dataset.spiel;
+    if (id && id !== spiel) {
+      spiel = id;
+      void lade();
+    }
+  });
+
+  // Erst laden, wenn jemand das Panel aufklappt - die Startseite fragt sonst bei jedem Besuch den Server.
+  let geladen = false;
+  details.addEventListener("toggle", () => {
+    if (details.open && !geladen) {
+      geladen = true;
+      void lade();
+    }
+  });
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const ich = meineIdentitaet(speicher);
+    const name = ich.name || nameFeld.value.trim();
+    if (!nameGueltig(name)) {
+      meldung.textContent = FEHLERTEXT.name ?? "";
+      nameFeld.focus();
+      return;
+    }
+
+    senden.disabled = true;
+    meldung.textContent = "Wird eingetragen …";
+    const antwort = await eintragen(spiel, getScore(spiel), { ...ich, name });
+    senden.disabled = false;
+
+    if (antwort.ok) {
+      // Erst jetzt gehoert der Name sicher uns.
+      if (!ich.name) speicher.save({ ...ich, name });
+      meldung.textContent = `Eingetragen. Du bist auf Platz ${antwort.rang}.`;
+      zeigeFormular();
+      zeigeListe(await besteEintraege(spiel));
+    } else {
+      meldung.textContent = FEHLERTEXT[antwort.fehler] ?? FEHLERTEXT.netz ?? "";
+    }
+  });
+
+  return el;
+}
