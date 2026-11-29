@@ -81,7 +81,7 @@ export const GAMES: GameEntry[] = [
     title: "Tetris",
     week: "KW48",
     dates: "23.–29. Nov",
-    status: "soon",
+    status: "ready",
     kind: "ts",
     tagline: "Sieben Steine, die nie zufällig kommen, auch wenn es so wirkt.",
     tech: "SRS, 7-Bag, Lock-Delay",
@@ -169,4 +169,5 @@ export function byId(id: string): GameEntry | undefined {
  */
 export const loaders: Record<string, () => Promise<{ default: new () => Game }>> = {
   breakout: () => import("../games/breakout"),
+  tetris: () => import("../games/tetris"),
 };

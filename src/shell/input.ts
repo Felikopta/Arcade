@@ -7,7 +7,8 @@
  * Jedes Spiel legt sein Input im init() an und gibt es im dispose() frei.
  */
 
-export type Action = "up" | "down" | "left" | "right" | "a" | "b" | "pause";
+/** "c" ist ein dritter Knopf ohne Standardbelegung - Spiele mit eigenen Bindings nutzen ihn (Tetris: Halten). */
+export type Action = "up" | "down" | "left" | "right" | "a" | "b" | "c" | "pause";
 
 const DEFAULT_BINDINGS: Record<string, Action> = {
   ArrowUp: "up",

@@ -29,7 +29,7 @@ Spielstände und Highscores bleiben im Browser.
 | Cookie Clicker | Offline-Fortschritt, sehr große Zahlen | spielbar |
 | Breakout | Kreis-Rechteck-Kollision | spielbar |
 | EconomySim | Unity 6 im Browser, Offline-Einkommen, Spielstand in IndexedDB | spielbar |
-| Tetris | SRS, 7-Bag, Lock-Delay | geplant |
+| Tetris | SRS, 7-Bag, Lock-Delay | spielbar |
 | Tower Defense | Flow-Field per Breitensuche | geplant |
 | Minesweeper | Constraint-Solver, immer lösbar ohne Raten | geplant |
 | Verlet-Puzzle | Verlet-Integration, Seile und Tücher | geplant |
