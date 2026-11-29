@@ -139,7 +139,7 @@ export const GAMES: GameEntry[] = [
     status: "soon",
     kind: "unity",
     tagline: "Eine KI, die drei Züge weiter denkt als sie müsste.",
-    tech: "Minimax mit Alpha-Beta",
+    tech: "Unity-WebGL mit Flow-Field, Minimax mit Alpha-Beta",
     accent: "#8a6a4a",
     build: "rts",
   },
