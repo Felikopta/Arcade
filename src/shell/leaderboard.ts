@@ -15,8 +15,8 @@ import { Store, type StorageLike } from "./save";
  * Aus dem Supabase-Dashboard: Project Settings -> API (bzw. "API Keys").
  * Beide Werte duerfen oeffentlich im Code stehen - die Rechte regelt die Datenbank.
  */
-export const RANGLISTE_URL = "";
-export const RANGLISTE_KEY = "";
+export const RANGLISTE_URL = "https://lkvhsniygcbywtvkgiks.supabase.co";
+export const RANGLISTE_KEY = "sb_publishable_yrhcp-DhSYgI-SQ6q4WhvA_hfLSO8ya";
 
 /** Spiele mit Rangliste. Muss zu spiel_grenzen in supabase/rangliste.sql passen. */
 export const RANGLISTEN_SPIELE = ["breakout", "tetris"] as const;
