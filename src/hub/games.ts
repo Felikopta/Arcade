@@ -89,13 +89,13 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "towerdefense",
-    title: "Tower Defense",
+    title: "Laternenufer",
     week: "KW49",
     dates: "30. Nov–6. Dez",
-    status: "soon",
+    status: "ready",
     kind: "ts",
-    tagline: "Hundert Gegner suchen denselben Weg — und finden ihn sofort.",
-    tech: "Flow-Field per Breitensuche",
+    tagline: "Enten verteidigen die Laterne am Steg – und ihr Licht lenkt, welchen Weg die Gegner nehmen.",
+    tech: "Dijkstra mit Lichtkosten, eine Wegkarte pro Gegnertyp",
     accent: "#4e8f6d",
   },
   {
@@ -170,4 +170,5 @@ export function byId(id: string): GameEntry | undefined {
 export const loaders: Record<string, () => Promise<{ default: new () => Game }>> = {
   breakout: () => import("../games/breakout"),
   tetris: () => import("../games/tetris"),
+  towerdefense: () => import("../games/towerdefense"),
 };
