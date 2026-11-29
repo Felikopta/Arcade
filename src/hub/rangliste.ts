@@ -1,5 +1,5 @@
 /**
- * Das Ranglisten-Panel auf der Startseite: Top 10 pro Spiel und ein Knopf,
+ * Die Rangliste auf der Startseite (neben den Neuigkeiten): Top 10 pro Spiel und ein Knopf,
  * der den lokalen Bestwert unter dem eigenen Namen eintraegt.
  */
 
@@ -26,33 +26,31 @@ const zahl = (n: number) => n.toLocaleString("de-AT");
 
 export function ranglistePanel(): HTMLElement {
   const el = document.createElement("section");
-  el.className = "panel rangliste";
+  el.className = "rangliste glass";
   el.id = "rangliste";
+  el.setAttribute("aria-label", "Rangliste");
 
   let spiel: string = RANGLISTEN_SPIELE[0];
 
   el.innerHTML = `
-    <details>
-      <summary>
-        <span class="panel-title">Rangliste</span>
-        <span class="panel-count">weltweit</span>
-      </summary>
-      <div class="rl-tabs" role="tablist">
-        ${RANGLISTEN_SPIELE.map(
-          (id) => `<button type="button" role="tab" data-spiel="${id}">${escape(byId(id)?.title ?? id)}</button>`,
-        ).join("")}
-      </div>
-      <ol class="rl-liste" aria-live="polite"></ol>
-      <form class="rl-form">
-        <span class="rl-mein"></span>
-        <input class="rl-name" name="name" maxlength="16" autocomplete="nickname" placeholder="Dein Name" aria-label="Dein Name" />
-        <button type="submit" class="rl-senden">Eintragen</button>
-        <span class="rl-meldung" role="status"></span>
-      </form>
-    </details>
+    <div class="sec-head">
+      <h2 class="sec-title">Rangliste</h2>
+      <span class="sec-sub">weltweit</span>
+    </div>
+    <div class="rl-tabs" role="tablist">
+      ${RANGLISTEN_SPIELE.map(
+        (id) => `<button type="button" role="tab" data-spiel="${id}">${escape(byId(id)?.title ?? id)}</button>`,
+      ).join("")}
+    </div>
+    <ol class="rl-liste" aria-live="polite"><li class="rl-leer">Lädt, sobald du hier bist …</li></ol>
+    <form class="rl-form">
+      <span class="rl-mein"></span>
+      <input class="rl-name" name="name" maxlength="16" autocomplete="nickname" placeholder="Dein Name" aria-label="Dein Name" />
+      <button type="submit" class="rl-senden">Eintragen</button>
+      <span class="rl-meldung" role="status"></span>
+    </form>
   `;
 
-  const details = el.querySelector("details")!;
   const liste = el.querySelector<HTMLOListElement>(".rl-liste")!;
   const form = el.querySelector<HTMLFormElement>(".rl-form")!;
   const mein = el.querySelector<HTMLElement>(".rl-mein")!;
@@ -115,14 +113,21 @@ export function ranglistePanel(): HTMLElement {
     }
   });
 
-  // Erst laden, wenn jemand das Panel aufklappt - die Startseite fragt sonst bei jedem Besuch den Server.
-  let geladen = false;
-  details.addEventListener("toggle", () => {
-    if (details.open && !geladen) {
-      geladen = true;
-      void lade();
-    }
-  });
+  zeigeFormular();
+
+  // Erst laden, wenn die Rangliste ins Bild scrollt - wer nur kurz auf den See schaut,
+  // fragt den Server gar nicht erst.
+  if ("IntersectionObserver" in window) {
+    const beobachter = new IntersectionObserver((treffer) => {
+      if (treffer.some((t) => t.isIntersecting)) {
+        beobachter.disconnect();
+        void lade();
+      }
+    }, { rootMargin: "200px" });
+    beobachter.observe(el);
+  } else {
+    void lade();
+  }
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
