@@ -10,6 +10,7 @@ import {
   RANGLISTEN_SPIELE,
   besteEintraege,
   eintragen,
+  formatWert,
   identitaetsSpeicher,
   meineIdentitaet,
   nameGueltig,
@@ -22,7 +23,13 @@ function escape(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-const zahl = (n: number) => n.toLocaleString("de-AT");
+/**
+ * Lokaler Bestwert. Spiele im iframe (EconomySim) fuehren ihren eigenen Spielstand -
+ * daraus lesen wir direkt, falls die Arcade ihn seit dem letzten Spielen noch nicht kennt.
+ */
+function bestwert(id: string): number {
+  return Math.max(getScore(id), byId(id)?.readScore?.() ?? 0);
+}
 
 export function ranglistePanel(): HTMLElement {
   const el = document.createElement("section");
@@ -73,7 +80,7 @@ export function ranglistePanel(): HTMLElement {
           <li class="${e.name.toLowerCase() === ich ? "is-ich" : ""}">
             <span class="rl-platz">${i + 1}</span>
             <span class="rl-spieler">${escape(e.name)}</span>
-            <span class="rl-punkte">${zahl(e.score)}</span>
+            <span class="rl-punkte">${formatWert(spiel, e.score)}</span>
           </li>`,
         )
         .join("");
@@ -82,15 +89,15 @@ export function ranglistePanel(): HTMLElement {
 
   function zeigeFormular() {
     const ich = speicher.load();
-    const best = getScore(spiel);
+    const best = bestwert(spiel);
     nameFeld.hidden = ich.name !== "";
     if (best <= 0) {
       mein.textContent = "Spiel erst eine Runde, dann kannst du deinen Bestwert eintragen.";
       senden.disabled = true;
     } else {
       mein.textContent = ich.name
-        ? `Dein Bestwert: ${zahl(best)} als ${ich.name}`
-        : `Dein Bestwert: ${zahl(best)}`;
+        ? `Dein Bestwert: ${formatWert(spiel, best)} als ${ich.name}`
+        : `Dein Bestwert: ${formatWert(spiel, best)}`;
       senden.disabled = false;
     }
   }
@@ -136,13 +143,16 @@ export function ranglistePanel(): HTMLElement {
 
     senden.disabled = true;
     meldung.textContent = "Wird eingetragen …";
-    const antwort = await eintragen(spiel, getScore(spiel), { ...ich, name });
+    const antwort = await eintragen(spiel, bestwert(spiel), { ...ich, name });
     senden.disabled = false;
 
     if (antwort.ok) {
       // Erst jetzt gehoert der Name sicher uns.
       if (!ich.name) speicher.save({ ...ich, name });
-      meldung.textContent = `Eingetragen. Du bist auf Platz ${antwort.rang}.`;
+      meldung.textContent = antwort.gebremst
+        ? `Eingetragen mit ${formatWert(spiel, antwort.bestwert)}, Platz ${antwort.rang}. ` +
+          "Große Sprünge schaltet die Rangliste nach und nach frei (höchstens ×10 pro Stunde). Trag später einfach nochmal ein."
+        : `Eingetragen. Du bist auf Platz ${antwort.rang}.`;
       zeigeFormular();
       zeigeListe(await besteEintraege(spiel));
     } else {
