@@ -27,7 +27,7 @@ create table if not exists public.scores (
   game        text not null,
   name_key    text not null references public.spieler (name_key) on delete cascade,
   name        text not null,
-  score       bigint not null check (score > 0),
+  score       numeric not null check (score > 0), -- numeric: EconomySim kommt weit ueber bigint hinaus
   aktualisiert timestamptz not null default now(),
   primary key (game, name_key)
 );
@@ -37,14 +37,19 @@ create index if not exists scores_rangliste on public.scores (game, score desc);
 -- Welche Spiele in die Rangliste duerfen, und der hoechste Wert, der ueberhaupt moeglich ist.
 create table if not exists public.spiel_grenzen (
   game      text primary key,
-  max_score bigint not null
+  max_score numeric not null
 );
 
 -- Sprungbremse fuer Spiele, deren Wert im Browser leicht zu faelschen ist (EconomySim).
 -- Ab sprung_ab darf ein Name seinen Bestwert pro Stunde seit dem letzten Eintrag
 -- hoechstens um sprung_faktor vervielfachen. Leer = keine Bremse.
-alter table public.spiel_grenzen add column if not exists sprung_ab     bigint;
+alter table public.spiel_grenzen add column if not exists sprung_ab     numeric;
 alter table public.spiel_grenzen add column if not exists sprung_faktor numeric;
+-- Aeltere Installationen hatten hier bigint (hoechstens 9,2 Trillionen). EconomySim braucht mehr.
+alter table public.scores        alter column score     type numeric;
+alter table public.spiel_grenzen alter column max_score type numeric;
+alter table public.spiel_grenzen alter column sprung_ab type numeric;
+
 -- Mindestabstand zwischen zwei Eintraegen eines Namens in diesem Spiel.
 alter table public.spiel_grenzen add column if not exists pause_sekunden integer not null default 10;
 
@@ -53,13 +58,12 @@ insert into public.spiel_grenzen (game, max_score) values
   ('tetris',   9999999)  -- grosszuegig, eine echte Partie bleibt weit darunter
 on conflict (game) do nothing;
 
--- EconomySim: Wert = Net Worth in Dollar. Die Reichenliste im Spiel endet bei echten
--- Milliardaeren (Forbes, um die 500 Mrd.). Zehn Billionen laesst Luft nach oben, mehr nicht.
--- Ab einer Milliarde greift die Sprungbremse: ein neuer Name startet bei hoechstens
--- 1 Mrd., danach hoechstens x10 pro Stunde. Ganz oben (10 Billionen) ist man so
--- fruehestens nach vier Stunden. Dazu nur ein Eintrag pro Minute.
+-- EconomySim: Wert = Net Worth in Dollar. Der waechst ohne Ende (Spieler haben schon
+-- 250 Qa = 2,5 * 10^17), darum gibt es praktisch keine Obergrenze (10^100), nur die
+-- Sprungbremse: ein neuer Name startet bei hoechstens 1 Mrd., danach hoechstens x10
+-- pro Stunde seit der letzten Verbesserung. Dazu nur ein Eintrag pro Minute.
 insert into public.spiel_grenzen (game, max_score, sprung_ab, sprung_faktor, pause_sekunden) values
-  ('marketsim', 10000000000000, 1000000000, 10, 60)
+  ('marketsim', 1e100, 1000000000, 10, 60)
 on conflict (game) do update
   set max_score = excluded.max_score,
       sprung_ab = excluded.sprung_ab,
@@ -98,11 +102,14 @@ revoke all on public.spieler, public.gesperrte_woerter from anon, authenticated;
 
 -- Antwort immer als JSON: {"ok": true, "rang": 3, "bestwert": 1200, "gebremst": false}
 -- oder {"ok": false, "fehler": "<code>"}. Die Codes uebersetzt src/shell/leaderboard.ts.
+-- Frueher nahm die Funktion bigint. Die alte Fassung muss weg, sonst gibt es zwei.
+drop function if exists public.submit_score(text, text, text, bigint);
+
 create or replace function public.submit_score(
   p_game  text,
   p_name  text,
   p_token text,
-  p_score bigint
+  p_score numeric
 ) returns json
 language plpgsql
 security definer
@@ -113,14 +120,14 @@ declare
   v_key      text := lower(btrim(coalesce(p_name, '')));
   v_hash     text;
   v_grenze   record;
-  v_max      bigint;
+  v_max      numeric;
   v_stunden  numeric;
   v_erlaubt  numeric;
-  v_wert     bigint;
+  v_wert     numeric;
   v_gebremst boolean := false;
   v_besitzer text;
   v_alt      record;
-  v_best     bigint;
+  v_best     numeric;
   v_rang     bigint;
 begin
   -- Spiel bekannt? Wert im moeglichen Bereich?
@@ -129,7 +136,7 @@ begin
   if v_max is null then
     return json_build_object('ok', false, 'fehler', 'spiel');
   end if;
-  if p_score is null or p_score <= 0 or p_score > v_max then
+  if p_score is null or p_score <= 0 or p_score <> floor(p_score) or p_score > v_max then
     return json_build_object('ok', false, 'fehler', 'wert');
   end if;
 
@@ -171,13 +178,13 @@ begin
   if v_grenze.sprung_faktor is not null and v_grenze.sprung_ab is not null and p_score > v_grenze.sprung_ab then
     if found then
       v_stunden := extract(epoch from (now() - v_alt.aktualisiert)) / 3600;
-      v_erlaubt := v_alt.score::numeric * power(v_grenze.sprung_faktor, least(v_stunden, 40));
+      v_erlaubt := v_alt.score * power(v_grenze.sprung_faktor, least(v_stunden, 40));
     else
       v_erlaubt := 0;
     end if;
-    v_erlaubt := greatest(v_erlaubt, v_grenze.sprung_ab::numeric);
+    v_erlaubt := greatest(v_erlaubt, v_grenze.sprung_ab);
     if p_score > v_erlaubt then
-      v_wert := floor(v_erlaubt)::bigint;
+      v_wert := floor(v_erlaubt);
       v_gebremst := true;
     end if;
   end if;
@@ -198,5 +205,8 @@ begin
 end;
 $$;
 
-revoke all on function public.submit_score(text, text, text, bigint) from public;
-grant execute on function public.submit_score(text, text, text, bigint) to anon, authenticated;
+revoke all on function public.submit_score(text, text, text, numeric) from public;
+grant execute on function public.submit_score(text, text, text, numeric) to anon, authenticated;
+
+-- Supabase soll die geaenderte Funktion sofort kennen.
+notify pgrst, 'reload schema';

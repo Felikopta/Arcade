@@ -98,6 +98,8 @@ describe("formatWert", () => {
 
   it("zeigt EconomySim in Dollar, grosse Werte kompakt", () => {
     expect(formatWert("marketsim", 950)).toBe("950 $");
-    expect(formatWert("marketsim", 2_500_000_000)).toMatch(/^2,5\sMrd\. \$$/);
+    expect(formatWert("marketsim", 2_500_000_000)).toBe("2,5 B $");
+    expect(formatWert("marketsim", 2.5e17)).toBe("250 Qa $");
+    expect(formatWert("marketsim", 1.23e21)).toBe("1,2 Sx $");
   });
 });
