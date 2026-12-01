@@ -15,7 +15,7 @@ import { unlock } from "../../shell/achievements";
 import { bild, setzeSkin, GESPEICHERTE_GROESSE } from "./bilder";
 import { KARTEN_DEFS, KARTEN_REIHENFOLGE, karte, type KartenId } from "./karte";
 import { GEGNER, type GegnerTyp, type WegArt } from "./gegner";
-import { TUERME, VERKAUFS_ANTEIL } from "./tuerme";
+import { TUERME, VERKAUFS_ANTEIL, turmSatz, type TurmSatz } from "./tuerme";
 import { START_FLAMMEN, WELLEN, fruehstartBonus } from "./wellen";
 import {
   FELD, SPALTEN, ZEILEN, Simulation, feldVon, mitte,
@@ -49,8 +49,8 @@ const SANS = "Inter, system-ui, 'Segoe UI', sans-serif";
 /** Gegnernamen auf Karten mit eigenem Skin */
 const SKIN_NAMEN: Record<string, Record<string, string>> = {
   winter: {
-    wiesel: "Frost-Hermelin", molch: "Eis-Molch", falter: "Frostfalter",
-    waechterKlein: "Kleiner Schneesturm-Wächter", waechter: "Schneesturm-Wächter",
+    wiesel: "Frost-Wiesel", molch: "Eis-Schildkröte", falter: "Schneeeulen-Bote",
+    waechterKlein: "Kleiner Frost-Riese", waechter: "Frost-Riese",
   },
 };
 
@@ -90,6 +90,10 @@ const STANDFLAECHE: Record<string, number> = {
   sockel_lampion: 0.6,
   sockel_fackel: 0.31,
   sockel_kommandant: 0.32,
+  sockel_schneeball: 0.12,
+  sockel_eiszapfen: 0.28,
+  sockel_glut: 0.1,
+  sockel_waerme: 0.6,
 };
 
 /**
@@ -118,6 +122,8 @@ interface Schwirrer {
 }
 
 const WEG_FARBE: Record<WegArt, string> = { wiesel: "#dfe4ec", molch: "#7fd18b", kurz: "#a9bcdc" };
+/** Auf hellem Schnee: dunkle Punkte, sonst sieht man sie nicht */
+const WEG_FARBE_TAG: Record<WegArt, string> = { wiesel: "#1f3550", molch: "#2f6b3a", kurz: "#5a3a78" };
 const FALTER_FARBE = "#b9a2e3";
 
 const FEHLERTEXT: Record<Exclude<Bauverbot, null>, string> = {
@@ -154,6 +160,8 @@ export default class TowerDefense implements Game {
   private sim = this.neueSimulation();
 
   private werkzeug = 0;
+  /** welcher Turmsatz unten in der Leiste steht */
+  private satz: TurmSatz = "ufer";
   private auswahl = -1;
   private lichtkarte = false;
   private pause = false;
@@ -208,6 +216,10 @@ export default class TowerDefense implements Game {
       if (e.code === "KeyQ") this.quakGedrueckt = true;
       if (e.code === "KeyM") this.stummGedrueckt = true;
       if (e.code === "KeyK") this.karteGedrueckt = true;
+      if (e.code === "Tab" && this.satzWechselbar()) {
+        e.preventDefault();
+        this.wechsleSatz();
+      }
     };
     canvas.addEventListener("contextmenu", kontext);
     canvas.addEventListener("pointerdown", runter);
@@ -238,6 +250,8 @@ export default class TowerDefense implements Game {
   private neueSimulation(): Simulation {
     const k = karte(this.kartenId);
     setzeSkin(k.skin);
+    this.satz = k.skin === "winter" ? "winter" : "ufer";
+    this.werkzeug = turmSatz(this.satz)[0]!;
     return new Simulation(k);
   }
 
@@ -252,6 +266,17 @@ export default class TowerDefense implements Game {
     }
     this.neuesSpiel();
     this.melde(`Karte: ${KARTEN_DEFS[id].name}`);
+  }
+
+  /** Auf der Winterkarte kann man zwischen Winter- und Ufertuermen umschalten */
+  private satzWechselbar(): boolean {
+    return this.sim.karte.skin === "winter";
+  }
+
+  private wechsleSatz(): void {
+    this.satz = this.satz === "winter" ? "ufer" : "winter";
+    const liste = turmSatz(this.satz);
+    if (!liste.includes(this.werkzeug)) this.werkzeug = liste[0]!;
   }
 
   /** Name eines Gegners auf der aktuellen Karte */
@@ -322,8 +347,10 @@ export default class TowerDefense implements Game {
     if (this.input.wasPressed("pause")) this.pause = !this.pause;
     if (this.input.wasPressed("down")) this.auswahl = -1;
     if (this.auswahl < 0) {
-      if (this.input.wasPressed("left")) this.werkzeug = (this.werkzeug + TUERME.length - 1) % TUERME.length;
-      if (this.input.wasPressed("right")) this.werkzeug = (this.werkzeug + 1) % TUERME.length;
+      const liste = turmSatz(this.satz);
+      const i = Math.max(0, liste.indexOf(this.werkzeug));
+      if (this.input.wasPressed("left")) this.werkzeug = liste[(i + liste.length - 1) % liste.length]!;
+      if (this.input.wasPressed("right")) this.werkzeug = liste[(i + 1) % liste.length]!;
     }
     if (this.input.wasPressed("a")) sim.starteWelle();
     if (quak) this.quaken();
@@ -482,14 +509,22 @@ export default class TowerDefense implements Game {
     const t = this.auswahl >= 0 ? sim.turm[this.auswahl] : null;
 
     if (!t) {
-      const w = 196;
-      TUERME.forEach((typ, i) => {
+      const wechsel = this.satzWechselbar();
+      const w = wechsel ? 186 : 196;
+      turmSatz(this.satz).forEach((i, n) => {
+        const typ = TUERME[i]!;
         k.push({
-          x: 16 + i * (w + 10), y, w, h, titel: typ.name, unter: `${typ.kosten}`, bild: `tuerme/${typ.sockel}`,
+          x: 16 + n * (w + 10), y, w, h, titel: typ.name, unter: `${typ.kosten}`, bild: `tuerme/${typ.sockel}`,
           aktiv: !(typ.art === "kommandant" && sim.kommandant()), gewaehlt: i === this.werkzeug,
           aktion: () => (this.werkzeug = i),
         });
       });
+      if (wechsel) {
+        k.push({
+          x: 16 + 5 * (w + 10), y, w: 92, h, titel: this.satz === "winter" ? "Ufer" : "Winter", unter: "Tab",
+          aktiv: true, aktion: () => this.wechsleSatz(),
+        });
+      }
       const welleText =
         sim.phase === "bau" ? `Welle ${sim.welle + 1} starten`
         : sim.kannWelleStarten() ? `Welle ${sim.welle + 1} rufen`
@@ -794,7 +829,7 @@ export default class TowerDefense implements Game {
     const alpha = this.vorschauNetz ? 0.95 : sim.phase === "bau" ? 0.75 : 0.35;
     let versatz = -4;
     for (const w of wege) {
-      for (const pfad of sim.pfade(netz, w)) this.punktlinie(ctx, pfad.map((c) => mitte(c)), WEG_FARBE[w], alpha, versatz);
+      for (const pfad of sim.pfade(netz, w)) this.punktlinie(ctx, pfad.map((c) => mitte(c)), (sim.karte.stimmung === "tag" ? WEG_FARBE_TAG : WEG_FARBE)[w], alpha, versatz);
       versatz += 4;
     }
     if (falter) {

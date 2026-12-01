@@ -703,6 +703,11 @@ export class Simulation {
           for (const g of this.gegner) {
             if (g.leben > 0 && Math.hypot(g.x - m.x, g.y - m.y) <= r) this.treffe(g, 4 * dt, t, true);
           }
+        } else if (t.typ.glut && this.leuchtet(t)) {
+          const r = this.lichtRadius(t) * FELD;
+          for (const g of this.gegner) {
+            if (g.leben > 0 && Math.hypot(g.x - m.x, g.y - m.y) <= r) this.treffe(g, t.typ.glut * dt, t, true);
+          }
         }
         continue;
       }
@@ -720,7 +725,7 @@ export class Simulation {
         }
         t.kette = [];
         if (!t.ziel) continue;
-        t.aufladung = Math.min(FACKEL_MAX, t.aufladung + FACKEL_AUFLADEN * aura * dt);
+        t.aufladung = Math.min(FACKEL_MAX, t.aufladung + FACKEL_AUFLADEN * (t.typ.aufladen ?? 1) * aura * dt);
         const dps = this.schaden(t) * (1 + t.aufladung) * aura;
         t.blick = Math.atan2(t.ziel.y - m.y, t.ziel.x - m.x);
         this.treffe(t.ziel, dps * dt, t, true);
@@ -831,6 +836,9 @@ export class Simulation {
       if (s.turm.spezial === "klebelehm" && g.leben > 0) {
         g.bremse = Math.min(g.bremse, 0.6);
         g.bremsZeit = 1.5;
+      } else if (s.turm.typ.bremstTreffer && g.leben > 0) {
+        g.bremse = Math.min(g.bremse, 0.75);
+        g.bremsZeit = Math.max(g.bremsZeit, s.turm.typ.bremstTreffer);
       }
     }
   }
