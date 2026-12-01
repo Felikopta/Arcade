@@ -1,0 +1,53 @@
+/**
+ * Neuigkeiten auf der Startseite. Neueste zuerst; der Hub zeigt die ersten vier.
+ * Neue Meldung: oben eine Zeile dazu.
+ */
+
+export type NewsTag = "Neues Spiel" | "Werkstatt" | "Rangliste";
+
+export interface NewsEntry {
+  /** ISO-Datum, z. B. "2026-11-29" */
+  date: string;
+  tag: NewsTag;
+  title: string;
+  text: string;
+  /** Spiel, zu dem die Meldung gehoert (faerbt die Marke ein) */
+  game?: string;
+}
+
+export const NEWS: NewsEntry[] = [
+  {
+    date: "2026-11-29",
+    tag: "Rangliste",
+    title: "Die weltweite Rangliste ist da",
+    text: "Für Breakout und Tetris. Ein Name genügt, keine Anmeldung.",
+  },
+  {
+    date: "2026-11-29",
+    tag: "Neues Spiel",
+    title: "Tetris ist online",
+    text: "Drehen nach SRS, Steine aus dem 7-Bag, und mit C legst du einen Stein zur Seite.",
+    game: "tetris",
+  },
+  {
+    date: "2026-11-29",
+    tag: "Werkstatt",
+    title: "Als Nächstes: Enten verteidigen ihr Nest",
+    text: "Tower Defense, bei dem die Gegner per Flow-Field in acht Richtungen den kürzesten Weg suchen.",
+    game: "towerdefense",
+  },
+  {
+    date: "2026-11-22",
+    tag: "Neues Spiel",
+    title: "EconomySim läuft im Browser",
+    text: "Ein ganzes Unity-Spiel, das auch weiterrechnet, wenn du weg bist.",
+    game: "marketsim",
+  },
+  {
+    date: "2026-11-15",
+    tag: "Neues Spiel",
+    title: "Breakout",
+    text: "Ein Ball, eine Wand, und die Frage, wo genau er aufkommt.",
+    game: "breakout",
+  },
+];

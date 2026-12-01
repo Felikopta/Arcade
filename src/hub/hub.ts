@@ -1,5 +1,7 @@
 /**
- * Baut die Startseite: Kopf, Spielkarten, Erfolge, Ueber-mich.
+ * Baut die Startseite im Aufbau "Steg": das neueste Spiel im Rampenlicht,
+ * darunter ein Regal mit allen Spielen, dann Rangliste und Neuigkeiten
+ * nebeneinander, Erfolge und Pflichtteil.
  * Alles als DOM, kein Framework - und nichts davon blockiert die Szene.
  */
 
@@ -8,12 +10,8 @@ import { getScore } from "../shell/save";
 import { ACHIEVEMENTS, isUnlocked, playedGames, progress, unlock } from "../shell/achievements";
 import { ranglisteAktiv } from "../shell/leaderboard";
 import { ranglistePanel } from "./rangliste";
-
-const STATUS_LABEL: Record<GameEntry["status"], string> = {
-  ready: "spielbar",
-  next: "diese Woche",
-  soon: "kommt",
-};
+import { coverCanvas, paintCover } from "./covers";
+import { NEWS, type NewsEntry } from "./news";
 
 /**
  * Pflichtangabe. Fuer eine kleine private Website verlangt das oesterreichische
@@ -22,15 +20,19 @@ const STATUS_LABEL: Record<GameEntry["status"], string> = {
  */
 const IMPRESSUM = "Walter Huchl, Graz";
 
+const zahl = (n: number) => n.toLocaleString("de-AT");
+
 export function renderHub(root: HTMLElement): void {
   // Vor dem Aufbau, damit der Zaehler im Kopf diesen Erfolg schon mitzaehlt.
   unlock("arcade.first-visit");
 
   root.innerHTML = "";
-  root.append(header(), gameGrid());
-  // Ohne eingetragenes Supabase-Projekt gibt es keine Rangliste, sonst stuende dort nur ein Fehler.
-  if (ranglisteAktiv()) root.append(ranglistePanel());
-  root.append(achievementPanel(), footer());
+  root.append(header(), games(), boardAndNews(), achievementPanel(), footer());
+
+  // Die Cover brauchen ihre echte Groesse - also erst zeichnen, wenn sie im DOM haengen.
+  requestAnimationFrame(() => paintCovers(root));
+  void document.fonts?.ready.then(() => paintCovers(root));
+  watchResize(root);
 }
 
 // ------------------------------------------------------------------- Kopf
@@ -45,52 +47,196 @@ function header(): HTMLElement {
   return el;
 }
 
-// ------------------------------------------------------------------ Karten
+// ----------------------------------------------------------------- Spiele
 
-function gameGrid(): HTMLElement {
+function games(): HTMLElement {
   const section = document.createElement("section");
-  section.className = "grid";
+  section.className = "games";
   section.id = "spiele";
   section.setAttribute("aria-label", "Spiele");
 
-  const played = new Set(playedGames());
-  for (const game of GAMES) section.append(card(game, played.has(game.id)));
+  const ready = GAMES.filter((g) => g.status === "ready");
+  const later = GAMES.filter((g) => g.status !== "ready");
+  const newest = ready[ready.length - 1];
+  const upcoming = later.find((g) => g.status === "next") ?? later[0];
 
+  if (newest) section.append(spotlight(newest));
+  if (upcoming) section.append(teaser(upcoming));
+  section.append(shelf(ready), soonChips(later));
   return section;
 }
 
-function card(game: GameEntry, wasPlayed: boolean): HTMLElement {
-  const locked = game.status !== "ready";
-  const el = document.createElement(locked ? "div" : "a") as HTMLAnchorElement;
-
-  el.className = `card card-${game.status}`;
+/** Das neueste fertige Spiel, gross. */
+function spotlight(game: GameEntry): HTMLElement {
+  const el = document.createElement("a");
+  el.className = "spot glass";
+  el.href = `#${game.id}`;
+  el.setAttribute("aria-label", `${game.title} spielen`);
   el.style.setProperty("--accent", game.accent);
 
-  if (!locked) {
-    el.href = `#${game.id}`;
-    el.setAttribute("aria-label", `${game.title} spielen`);
-  }
+  const art = document.createElement("div");
+  art.className = "spot-art";
+  art.append(coverCanvas(game));
 
   const score = getScore(game.id);
-  const scoreLine = locked
-    ? `<span class="card-when">${game.week} · ${game.dates}</span>`
-    : `<span class="card-score">Highscore: ${score.toLocaleString("de-AT")}</span>`;
+  const body = document.createElement("div");
+  body.className = "spot-body";
+  body.innerHTML = `
+    <span class="eyebrow">Neu · ${game.week} · ${game.dates}</span>
+    <h2 class="spot-title">${game.title}</h2>
+    <p class="spot-tagline">${game.tagline}</p>
+    <div class="spot-meta">
+      <span>Dein Rekord <b class="num">${score > 0 ? zahl(score) : "noch keiner"}</b></span>
+      <span>Technik <b>${game.tech}</b></span>
+    </div>
+    <span class="play" aria-hidden="true">▶ Jetzt spielen</span>
+  `;
 
+  el.append(art, body);
+  return el;
+}
+
+/** Was als Naechstes kommt, als schmale Leiste. */
+function teaser(game: GameEntry): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "teaser glass";
+  el.style.setProperty("--accent", game.accent);
   el.innerHTML = `
-    <div class="card-top">
-      <span class="card-week">${game.week}</span>
-      <span class="card-status">${STATUS_LABEL[game.status]}</span>
-    </div>
-    <h2 class="card-title">${game.title}</h2>
-    <p class="card-tagline">${game.tagline}</p>
-    <p class="card-tech">${game.tech}</p>
-    <div class="card-foot">
-      ${scoreLine}
-      <span class="card-action" aria-hidden="true">${locked ? "···" : "▶"}</span>
-    </div>
-    ${wasPlayed ? '<span class="card-played" title="schon gespielt">✓</span>' : ""}
+    <span class="pill">${game.status === "next" ? "diese Woche" : "als Nächstes"}</span>
+    <span class="teaser-text"><b>${game.title}</b> · ${game.tagline}</span>
+    <span class="teaser-when">${game.week} · ${game.dates}</span>
   `;
   return el;
+}
+
+/** Alle fertigen Spiele, neueste zuerst, zum Durchwischen. */
+function shelf(ready: GameEntry[]): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "shelf-wrap";
+  wrap.innerHTML = `
+    <div class="sec-head">
+      <h2 class="sec-title">Alle Spiele</h2>
+      <span class="sec-sub">${ready.length} spielbar</span>
+    </div>
+  `;
+
+  const row = document.createElement("div");
+  row.className = "shelf";
+  const played = new Set(playedGames());
+  for (const game of [...ready].reverse()) row.append(tile(game, played.has(game.id)));
+  wrap.append(row);
+  return wrap;
+}
+
+function tile(game: GameEntry, wasPlayed: boolean): HTMLElement {
+  const el = document.createElement("a");
+  el.className = "tile glass";
+  el.href = `#${game.id}`;
+  el.setAttribute("aria-label", `${game.title} spielen`);
+  el.style.setProperty("--accent", game.accent);
+
+  const art = document.createElement("div");
+  art.className = "tile-art";
+  art.append(coverCanvas(game));
+
+  const score = getScore(game.id);
+  const body = document.createElement("div");
+  body.className = "tile-body";
+  body.innerHTML = `
+    <span class="eyebrow">${game.week}${wasPlayed ? ' <span class="tile-played" title="schon gespielt">✓</span>' : ""}</span>
+    <h3 class="tile-title">${game.title}</h3>
+    <p class="tile-tagline">${game.tagline}</p>
+    <span class="tile-score"><span>Rekord</span><b class="num">${score > 0 ? zahl(score) : "–"}</b></span>
+  `;
+
+  el.append(art, body);
+  return el;
+}
+
+/** Was noch kommt: klein, gestrichelt, mit Woche. */
+function soonChips(later: GameEntry[]): HTMLElement {
+  const el = document.createElement("ul");
+  el.className = "soon";
+  el.setAttribute("aria-label", "Kommt noch");
+  el.innerHTML = later
+    .map(
+      (g) =>
+        `<li class="chip" style="--accent:${g.accent}"><i aria-hidden="true"></i>${g.title} <em>${g.week}</em></li>`,
+    )
+    .join("");
+  return el;
+}
+
+// ------------------------------------------------- Rangliste + Neuigkeiten
+
+function boardAndNews(): HTMLElement {
+  const el = document.createElement("div");
+  // Ohne eingetragenes Supabase-Projekt gibt es keine Rangliste, sonst stuende dort nur ein Fehler.
+  const withBoard = ranglisteAktiv();
+  el.className = withBoard ? "two" : "two is-single";
+  if (withBoard) el.append(ranglistePanel());
+  el.append(newsPanel());
+  return el;
+}
+
+const TAG_COLOR: Record<NewsEntry["tag"], string> = {
+  "Neues Spiel": "var(--sun)",
+  Werkstatt: "var(--moss)",
+  Rangliste: "var(--sun)",
+};
+
+const MONAT = ["Jän", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+
+function newsPanel(): HTMLElement {
+  const el = document.createElement("section");
+  el.className = "news glass";
+  el.id = "neuigkeiten";
+  el.setAttribute("aria-label", "Neuigkeiten");
+
+  const items = NEWS.slice(0, 4)
+    .map((n) => {
+      const [, m, d] = n.date.split("-");
+      const color = (n.game && GAMES.find((g) => g.id === n.game)?.accent) || TAG_COLOR[n.tag];
+      return `
+        <li style="--tag:${color}">
+          <time datetime="${n.date}"><b>${Number(d)}</b>${MONAT[Number(m) - 1] ?? ""}</time>
+          <div>
+            <span class="news-tag">${n.tag}</span>
+            <h3>${n.title}</h3>
+            <p>${n.text}</p>
+          </div>
+        </li>`;
+    })
+    .join("");
+
+  el.innerHTML = `
+    <div class="sec-head"><h2 class="sec-title">Neuigkeiten</h2></div>
+    <ol class="news-list">${items}</ol>
+  `;
+  return el;
+}
+
+// ------------------------------------------------------------------ Cover
+
+function paintCovers(root: HTMLElement): void {
+  root.querySelectorAll<HTMLCanvasElement>("canvas.cover").forEach((canvas) => {
+    const game = GAMES.find((g) => g.id === canvas.dataset.game);
+    if (game) paintCover(canvas, game);
+  });
+}
+
+let resizeRoot: HTMLElement | null = null;
+let resizeTimer = 0;
+
+/** Ein einziger Listener, egal wie oft der Hub neu gebaut wird. */
+function watchResize(root: HTMLElement): void {
+  if (resizeRoot === null) {
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => resizeRoot && paintCovers(resizeRoot), 150);
+    });
+  }
+  resizeRoot = root;
 }
 
 // ------------------------------------------------------------------ Erfolge
