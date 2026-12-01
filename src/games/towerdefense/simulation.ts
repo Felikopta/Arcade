@@ -752,6 +752,10 @@ export class Simulation {
       }
 
       t.abklingen = Math.max(0, t.abklingen - dt);
+      // Geschuetz folgt dem Ziel auch zwischen den Schuessen
+      if (t.ziel && t.ziel.leben > 0 && Math.hypot(t.ziel.x - m.x, t.ziel.y - m.y) <= this.reichweite(t) * FELD) {
+        t.blick = Math.atan2(t.ziel.y - m.y, t.ziel.x - m.x);
+      }
       if (t.abklingen > 0) continue;
       const ziel = this.zielSuchen(t);
       t.ziel = ziel;
@@ -777,10 +781,14 @@ export class Simulation {
 
   private feuere(t: Turm, ziel: Gegner, nummer: number): void {
     const m = mitte(t.zelle);
-    const vonY = m.y - FELD * 0.9; // oben vom Sockel
+    const mu = t.typ.muendung;
+    const winkel = Math.atan2(ziel.y - m.y, ziel.x - m.x);
+    // Wurfarm / Armbrust: Start am Ende des Geschuetzes, sonst oben vom Sockel
+    const vonX = mu ? m.x + mu.x + Math.cos(winkel) * mu.r : m.x;
+    const vonY = mu ? m.y + mu.y + Math.sin(winkel) * mu.r * 0.6 : m.y - FELD * 0.9;
     const lehm = t.typ.geschoss === "lehm";
     this.geschosse.push({
-      art: lehm ? "lehm" : "samen", x: m.x, y: vonY, vonX: m.x, vonY, ziel, zielX: ziel.x, zielY: ziel.y,
+      art: lehm ? "lehm" : "samen", x: vonX, y: vonY, vonX, vonY, ziel, zielX: ziel.x, zielY: ziel.y,
       zeit: -0.12 * nummer, dauer: lehm ? 0.55 : 0, schaden: this.schaden(t), spritzer: t.typ.spritzer, turm: t,
     });
   }

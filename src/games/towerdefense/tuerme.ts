@@ -27,6 +27,12 @@ export interface TurmTyp {
   ente: string | null;
   /** Ente steht neben dem Turm statt darauf */
   enteDaneben?: boolean;
+  /** Geschuetz wird im Code gezeichnet und dreht sich zum Ziel */
+  geschuetz?: "wurfarm" | "armbrust" | "schuessel";
+  /** Bild fuer die Leiste (Sockel samt Geschuetz) */
+  ikone?: string;
+  /** Wo das Geschoss startet: Drehpunkt relativ zur Feldmitte und Armlaenge (Spielfeld-Pixel) */
+  muendung?: { x: number; y: number; r: number };
   kosten: number;
   reichweite: number;
   schaden: number;
@@ -113,7 +119,8 @@ export const TUERME: TurmTyp[] = [
   },
   // ---- Wintertuerme (Eisloch): Schneebauten, warmes Orange nur von Glut ----
   {
-    id: "schneeball", art: "katapult", satz: "winter", name: "Schneeball-Werfer", sockel: "sockel_schneeball", ente: "erpel_zwille",
+    id: "schneeball", art: "katapult", satz: "winter", name: "Schneeball-Werfer", sockel: "sockel_schneeball", ente: "erpel_zwille", geschuetz: "wurfarm", ikone: "ikone_schneeball",
+    muendung: { x: 16, y: -11, r: 20 },
     kosten: 55, reichweite: 2.5, schaden: 9, takt: 0.8, spritzer: 0.8, licht: 0, trifftFlieger: false, geschoss: "lehm",
     stufe2: [SCHADEN, WEITE],
     stufe3: [
@@ -123,7 +130,8 @@ export const TUERME: TurmTyp[] = [
     farbe: "#eef4fb", rolle: "Spritzschaden, Treffer bremsen kurz, trifft keine Flieger", bremstTreffer: 0.8,
   },
   {
-    id: "eiszapfen", art: "blasrohr", satz: "winter", name: "Eiszapfen-Turm", sockel: "sockel_eiszapfen", ente: null,
+    id: "eiszapfen", art: "blasrohr", satz: "winter", name: "Eiszapfen-Turm", sockel: "sockel_eiszapfen", ente: null, geschuetz: "armbrust", ikone: "ikone_eiszapfen",
+    muendung: { x: 0, y: -35, r: 12 },
     kosten: 50, reichweite: 3.5, schaden: 6, takt: 1.4, spritzer: 0, licht: 0, trifftFlieger: true, geschoss: "samen",
     stufe2: [SCHADEN, WEITE],
     stufe3: [
@@ -146,7 +154,7 @@ export const TUERME: TurmTyp[] = [
     farbe: "#f2a34a", rolle: "bremst im Licht, wärmt leicht (1 Schaden/s), lenkt Wege", glut: 1,
   },
   {
-    id: "waerme", art: "fackel", satz: "winter", name: "Wärme-Strahler", sockel: "sockel_waerme", ente: "ente_linse", enteDaneben: true,
+    id: "waerme", art: "fackel", satz: "winter", name: "Wärme-Strahler", sockel: "sockel_waerme", ente: "ente_linse", enteDaneben: true, geschuetz: "schuessel", ikone: "ikone_waerme",
     kosten: 120, reichweite: 3, schaden: 4, takt: 0, spritzer: 0, licht: 1, trifftFlieger: true, geschoss: "strahl",
     stufe2: [SCHADEN, WEITE],
     stufe3: [

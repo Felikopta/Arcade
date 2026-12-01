@@ -489,7 +489,7 @@ export default class TowerDefense implements Game {
       for (const i of turmSatz(this.satz)) {
         const typ = TUERME[i]!;
         k.push({
-          x, y: platz(76), w, h: 76, titel: typ.name, unter: `${typ.kosten}`, bild: `tuerme/${typ.sockel}`,
+          x, y: platz(76), w, h: 76, titel: typ.name, unter: `${typ.kosten}`, bild: `tuerme/${typ.ikone ?? typ.sockel}`,
           aktiv: !(typ.art === "kommandant" && sim.kommandant()), gewaehlt: i === this.werkzeug,
           aktion: () => (this.werkzeug = i),
         });
@@ -506,7 +506,7 @@ export default class TowerDefense implements Game {
     }
 
     const c = this.auswahl;
-    k.push({ x, y: platz(96), w, h: 96, titel: `${t.typ.name} · Stufe ${t.stufe}`, unter: this.turmInfo(t), aktiv: false, bild: `tuerme/${t.typ.sockel}`, aktion: () => {} });
+    k.push({ x, y: platz(96), w, h: 96, titel: `${t.typ.name} · Stufe ${t.stufe}`, unter: this.turmInfo(t), aktiv: false, bild: `tuerme/${t.typ.ikone ?? t.typ.sockel}`, aktion: () => {} });
 
     const radius = sim.lichtRadius(t);
     if (t.typ.art === "kommandant") {
@@ -1149,6 +1149,8 @@ export default class TowerDefense implements Game {
       ctx.fill();
     }
 
+    if (t.typ.geschuetz) this.zeichneGeschuetz(ctx, t, m.x, m.y);
+
     // Ente: schaut zum Ziel oder dorthin, wo zuletzt eins war; atmet, wippt beim Schuss, huepft beim Quak
     const richtung = ansicht(Math.cos(t.blick), Math.sin(t.blick));
     const name = `${t.typ.ente}_${richtung}`;
@@ -1208,7 +1210,8 @@ export default class TowerDefense implements Game {
     }
     // Fackelstrahl, beim Kettenstrahl als zuckende Blitze zu den weiteren Zielen
     if (t.typ.art === "fackel" && t.ziel && t.ziel.leben > 0 && this.sim.phase === "welle") {
-      const von = t.typ.enteDaneben ? { x: m.x + 4, y: fuss - hoehe * 0.8 } : { x: m.x, y: enteFuss - 22 };
+      const w = this.zeigt(t);
+      const von = t.typ.geschuetz === "schuessel" ? { x: m.x + Math.cos(w) * 10, y: m.y - 37 + Math.sin(w) * 5 } : { x: m.x, y: enteFuss - 22 };
       const z = t.ziel;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
@@ -1380,11 +1383,148 @@ export default class TowerDefense implements Game {
     }
   }
 
-  private schneeball(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-    ctx.fillStyle = "rgba(20, 40, 70, 0.18)";
-    ctx.beginPath();
-    ctx.ellipse(x, y + r + 6, r, r * 0.4, 0, 0, Math.PI * 2);
-    ctx.fill();
+  private winkelAnzeige = new WeakMap<Turm, number>();
+
+  /** Angezeigter Winkel des Geschuetzes: dreht weich zum Ziel */
+  private zeigt(t: Turm): number {
+    let w = this.winkelAnzeige.get(t) ?? t.blick;
+    let d = t.blick - w;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    w += d * 0.25;
+    this.winkelAnzeige.set(t, w);
+    return w;
+  }
+
+  /** Wurfarm am Iglu, Eiszapfen-Armbrust, Waermeschuessel: im Code gezeichnet, drehen sich zum Ziel */
+  private zeichneGeschuetz(ctx: CanvasRenderingContext2D, t: Turm, mx: number, my: number): void {
+    const w = this.zeigt(t);
+    const cos = Math.cos(w);
+    const sin = Math.sin(w);
+    const holz = "#8a5530";
+    const holzDunkel = "#5a3519";
+    const schuss = t.wippen > 0 ? t.wippen / 0.18 : 0; // 1 direkt nach dem Schuss, dann 0
+    ctx.save();
+    ctx.lineCap = "round";
+    if (t.typ.geschuetz === "wurfarm") {
+      const px = mx + 16;
+      const py = my - 11;
+      // Halterung am Iglu
+      ctx.fillStyle = holzDunkel;
+      ctx.beginPath();
+      ctx.roundRect(px - 5, py - 3, 10, 9, 2);
+      ctx.fill();
+      ctx.fillStyle = holz;
+      ctx.beginPath();
+      ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Arm: ruht flach, schnellt beim Wurf hoch
+      const lang = 20 * (1 - schuss * 0.35);
+      const hoch = 4 + schuss * 12;
+      const ex = px + cos * lang;
+      const ey = py + sin * lang * 0.6 - hoch;
+      ctx.strokeStyle = holzDunkel;
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.strokeStyle = holz;
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+      // Loeffel, geladen mit Schneeball, solange nicht gerade geworfen
+      ctx.fillStyle = holzDunkel;
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, 6.5, 4, w, 0, Math.PI * 2);
+      ctx.fill();
+      if (schuss === 0) this.schneeball(ctx, ex, ey - 3, 4.6, false);
+    } else if (t.typ.geschuetz === "armbrust") {
+      const px = mx;
+      const py = my - 33;
+      ctx.fillStyle = "#7a4a28";
+      ctx.beginPath();
+      ctx.ellipse(px, py + 1, 11, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#9a6a42";
+      ctx.beginPath();
+      ctx.ellipse(px, py, 9.5, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.translate(px, py - 3);
+      ctx.scale(1, 0.75);
+      ctx.rotate(w);
+      // Schaft
+      ctx.fillStyle = holzDunkel;
+      ctx.fillRect(-9, -2, 18, 4);
+      ctx.fillStyle = holz;
+      ctx.fillRect(-9, -1.2, 18, 2.4);
+      // Bogen vorne, Sehne gespannt (beim Schuss nach vorn geschnellt)
+      const sehne = 2 + (1 - schuss) * 5;
+      ctx.strokeStyle = "#cfe9f7";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(4, -11);
+      ctx.quadraticCurveTo(11, 0, 4, 11);
+      ctx.stroke();
+      ctx.strokeStyle = "#3f6f9a";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(240, 240, 230, 0.9)";
+      ctx.beginPath();
+      ctx.moveTo(4, -11);
+      ctx.lineTo(4 - sehne, 0);
+      ctx.lineTo(4, 11);
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      // eingelegter Eiszapfen
+      if (schuss === 0) this.eiszapfen(ctx, px + cos * 5, py - 3 + sin * 3.75, Math.atan2(sin * 0.75, cos));
+    } else if (t.typ.geschuetz === "schuessel") {
+      const px = mx;
+      const py = my - 24;
+      // Drehteller und Pfosten
+      ctx.fillStyle = "#6b3a1c";
+      ctx.beginPath();
+      ctx.ellipse(px, py, 10, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#3a3f47";
+      ctx.fillRect(px - 2, py - 13, 4, 13);
+      // Schuessel: Ellipse quer zur Blickrichtung, nach vorn gekippt
+      const cx = px + cos * 3;
+      const cy = py - 14 + sin * 1.5;
+      const verlauf = ctx.createLinearGradient(cx - cos * 6, cy - sin * 6, cx + cos * 6, cy + sin * 6);
+      verlauf.addColorStop(0, "#7a3d18");
+      verlauf.addColorStop(1, "#e08a4a");
+      ctx.fillStyle = verlauf;
+      ctx.strokeStyle = "#4a2410";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 5 + Math.abs(sin) * 2, 12, w, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Innenseite leuchtet beim Strahlen
+      const an = t.ziel && t.ziel.leben > 0 && this.sim.phase === "welle";
+      ctx.fillStyle = an ? "rgba(255, 200, 120, 0.95)" : "#f0a868";
+      ctx.beginPath();
+      ctx.ellipse(cx + cos * 1.5, cy + sin * 1, 2.5, 8, w, 0, Math.PI * 2);
+      ctx.fill();
+      // Empfaenger-Stab nach vorn
+      ctx.strokeStyle = "#3a3f47";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + cos * 9, cy + sin * 5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private schneeball(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, schatten = true): void {
+    if (schatten) {
+      ctx.fillStyle = "rgba(20, 40, 70, 0.18)";
+      ctx.beginPath();
+      ctx.ellipse(x, y + r + 6, r, r * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = "#f7fbff";
     ctx.strokeStyle = "#5d7fa6";
     ctx.lineWidth = 1.5;
