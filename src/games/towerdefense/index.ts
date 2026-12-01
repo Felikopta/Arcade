@@ -12,7 +12,7 @@ import { fitCanvas, type Game } from "../../shell/loop";
 import { Input, type Action } from "../../shell/input";
 import { submitScore } from "../../shell/save";
 import { unlock } from "../../shell/achievements";
-import { bild, setzeSkin, GESPEICHERTE_GROESSE } from "./bilder";
+import { bild, bildRoh, setzeSkin, GESPEICHERTE_GROESSE } from "./bilder";
 import { KARTEN_DEFS, KARTEN_REIHENFOLGE, karte, type KartenId } from "./karte";
 import { GEGNER, type GegnerTyp, type WegArt } from "./gegner";
 import { TUERME, VERKAUFS_ANTEIL, turmSatz, type TurmSatz } from "./tuerme";
@@ -30,8 +30,13 @@ const SPIEL_ID = "towerdefense";
 
 const BREITE = SPALTEN * FELD; // 1344
 const KARTE_H = ZEILEN * FELD; // 784
-const LEISTE_H = 84;
-const GESAMT_H = KARTE_H + LEISTE_H;
+/** Seitenleiste rechts: Bauen, Ausbauen, Welle */
+const SEITE_W = 270;
+const GESAMT_B = BREITE + SEITE_W;
+const GESAMT_H = KARTE_H;
+/** Hauptmenue: Tafeln links und rechts */
+const MENUE_LINKS = 40;
+const MENUE_BREITE = 400;
 
 // ----------------------------------------------------------------- Farben
 
@@ -56,6 +61,26 @@ const SKIN_NAMEN: Record<string, Record<string, string>> = {
 
 /** Gemerkte Karte (nur Bequemlichkeit, darf fehlen) */
 const KARTEN_SCHLUESSEL = "towerdefense.karte";
+
+const SCHWIERIGKEIT_SCHLUESSEL = "towerdefense.schwierigkeit";
+type Schwierigkeit = "leicht" | "normal";
+
+function merke(schluessel: string, wert: string): void {
+  try {
+    localStorage.setItem(schluessel, wert);
+  } catch {
+    /* kein Speicher */
+  }
+}
+
+function gemerkteSchwierigkeit(): Schwierigkeit {
+  try {
+    if (localStorage.getItem(SCHWIERIGKEIT_SCHLUESSEL) === "leicht") return "leicht";
+  } catch {
+    /* kein Speicher */
+  }
+  return "normal";
+}
 
 function gemerkteKarte(): KartenId {
   try {
@@ -157,6 +182,14 @@ export default class TowerDefense implements Game {
   private ctx!: CanvasRenderingContext2D;
   private input!: Input;
   private kartenId: KartenId = gemerkteKarte();
+  private schwierigkeit: Schwierigkeit = gemerkteSchwierigkeit();
+  /** Hauptmenue offen (beim Start immer) */
+  private menue = true;
+  /** gibt es eine angefangene Partie, zu der "Weiter" zurueckfuehrt? */
+  private laeuft = false;
+  /** Auswahl im Menue, wird erst mit "Spielen" uebernommen */
+  private menueKarte: KartenId = this.kartenId;
+  private menueSchwierigkeit: Schwierigkeit = this.schwierigkeit;
   private sim = this.neueSimulation();
 
   private werkzeug = 0;
@@ -183,7 +216,6 @@ export default class TowerDefense implements Game {
   private ton = new Ton();
   private quakGedrueckt = false;
   private stummGedrueckt = false;
-  private karteGedrueckt = false;
   /** 1 nach einem Flammenverlust, klingt ab (rotes Aufblinken der Anzeige) */
   private flammeBlitz = 0;
   private flammenHinweise = 0;
@@ -215,11 +247,6 @@ export default class TowerDefense implements Game {
       this.ton.wecken();
       if (e.code === "KeyQ") this.quakGedrueckt = true;
       if (e.code === "KeyM") this.stummGedrueckt = true;
-      if (e.code === "KeyK") this.karteGedrueckt = true;
-      if (e.code === "Tab" && this.satzWechselbar()) {
-        e.preventDefault();
-        this.wechsleSatz();
-      }
     };
     canvas.addEventListener("contextmenu", kontext);
     canvas.addEventListener("pointerdown", runter);
@@ -241,6 +268,7 @@ export default class TowerDefense implements Game {
     this.sim = this.neueSimulation();
     baueLeistungstest(this.sim, anzahlGegner);
     this.zeigeFps = true;
+    this.menue = false;
   }
 
   get aktuelleFps(): number {
@@ -252,31 +280,14 @@ export default class TowerDefense implements Game {
     setzeSkin(k.skin);
     this.satz = k.skin === "winter" ? "winter" : "ufer";
     this.werkzeug = turmSatz(this.satz)[0]!;
-    return new Simulation(k);
+    return new Simulation(k, { zweiterEingang: this.schwierigkeit === "normal" });
   }
 
   /** Karte wechseln (nur vor der ersten Welle) */
   private waehleKarte(id: KartenId): void {
-    if (id === this.kartenId) return;
     this.kartenId = id;
-    try {
-      localStorage.setItem(KARTEN_SCHLUESSEL, id);
-    } catch {
-      /* egal */
-    }
+    merke(KARTEN_SCHLUESSEL, id);
     this.neuesSpiel();
-    this.melde(`Karte: ${KARTEN_DEFS[id].name}`);
-  }
-
-  /** Auf der Winterkarte kann man zwischen Winter- und Ufertuermen umschalten */
-  private satzWechselbar(): boolean {
-    return this.sim.karte.skin === "winter";
-  }
-
-  private wechsleSatz(): void {
-    this.satz = this.satz === "winter" ? "ufer" : "winter";
-    const liste = turmSatz(this.satz);
-    if (!liste.includes(this.werkzeug)) this.werkzeug = liste[0]!;
   }
 
   /** Name eines Gegners auf der aktuellen Karte */
@@ -320,14 +331,10 @@ export default class TowerDefense implements Game {
     }
     const quak = this.quakGedrueckt;
     this.quakGedrueckt = false;
-    if (this.karteGedrueckt) {
-      this.karteGedrueckt = false;
-      if (this.kartenWahl()) {
-        const i = KARTEN_REIHENFOLGE.indexOf(this.kartenId);
-        this.waehleKarte(KARTEN_REIHENFOLGE[(i + 1) % KARTEN_REIHENFOLGE.length]!);
-        this.input.endOfStep();
-        return;
-      }
+    if (this.menue) {
+      this.menueSchritt();
+      this.input.endOfStep();
+      return;
     }
 
     if (this.input.wasPressed("b")) this.lichtkarte = !this.lichtkarte;
@@ -345,7 +352,14 @@ export default class TowerDefense implements Game {
     }
 
     if (this.input.wasPressed("pause")) this.pause = !this.pause;
-    if (this.input.wasPressed("down")) this.auswahl = -1;
+    if (this.input.wasPressed("down")) {
+      if (this.auswahl < 0 && !this.zeigeFps) {
+        this.oeffneMenue();
+        this.input.endOfStep();
+        return;
+      }
+      this.auswahl = -1;
+    }
     if (this.auswahl < 0) {
       const liste = turmSatz(this.satz);
       const i = Math.max(0, liste.indexOf(this.werkzeug));
@@ -400,59 +414,14 @@ export default class TowerDefense implements Game {
     return this.sim.kommandant() ? { x: 14, y: 76, w: 250, h: 44 } : null;
   }
 
-  /** Kartenwahl oben rechts, nur vor der ersten Welle */
-  private kartenWahl(): Array<{ id: KartenId; x: number; y: number; w: number; h: number }> | null {
-    if (this.sim.welle > 0 || this.sim.phase !== "bau" || this.zeigeFps) return null;
-    const w = 168;
-    const h = 52;
-    const x0 = BREITE - 14 - KARTEN_REIHENFOLGE.length * (w + 8) + 8;
-    return KARTEN_REIHENFOLGE.map((id, i) => ({ id, x: x0 + i * (w + 8), y: 92, w, h }));
-  }
-
-  private zeichneKartenWahl(ctx: CanvasRenderingContext2D): void {
-    const wahl = this.kartenWahl();
-    if (!wahl) return;
-    const x0 = wahl[0]!.x - 10;
-    const breite = wahl[wahl.length - 1]!.x + wahl[0]!.w - x0 + 10;
-    this.karte(ctx, x0, 70, breite, 84);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.font = `12px ${SANS}`;
-    ctx.fillStyle = TEXT_BLASS;
-    ctx.fillText("Karte wählen (K)", x0 + 12, 82);
-    for (const k of wahl) {
-      const def = KARTEN_DEFS[k.id];
-      const aktiv = k.id === this.kartenId;
-      ctx.fillStyle = aktiv ? "rgba(242, 163, 74, 0.22)" : "rgba(255, 255, 255, 0.05)";
-      ctx.strokeStyle = aktiv ? ORANGE : "rgba(233, 226, 213, 0.25)";
-      ctx.lineWidth = aktiv ? 2 : 1;
-      ctx.beginPath();
-      ctx.roundRect(k.x, k.y, k.w, k.h, 9);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = TEXT;
-      ctx.font = `600 16px ${SERIF}`;
-      ctx.fillText(def.name, k.x + 12, k.y + 18);
-      ctx.fillStyle = TEXT_BLASS;
-      ctx.font = `11.5px ${SANS}`;
-      ctx.fillText(def.untertitel, k.x + 12, k.y + 37, k.w - 20);
-    }
-  }
-
   private klick(rechts: boolean): void {
     const { x, y } = this.zeiger();
-    for (const k of this.kartenWahl() ?? []) {
-      if (!rechts && x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) {
-        this.waehleKarte(k.id);
-        return;
-      }
-    }
     const q = this.quakKarte();
     if (q && !rechts && x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h) {
       this.quaken();
       return;
     }
-    if (y >= KARTE_H) {
+    if (x >= BREITE) {
       if (rechts) return;
       for (const k of this.knoepfe()) {
         if (k.aktiv && x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) {
@@ -503,26 +472,26 @@ export default class TowerDefense implements Game {
 
   private knoepfe(): Knopf[] {
     const sim = this.sim;
-    const y = KARTE_H + 10;
-    const h = LEISTE_H - 20;
+    const x = BREITE + 12;
+    const w = SEITE_W - 24;
+    let yy = 12;
+    /** naechster freier Platz von oben */
+    const platz = (h: number) => {
+      const r = yy;
+      yy += h + 8;
+      return r;
+    };
+    const unten = (h: number) => KARTE_H - 12 - h;
     const k: Knopf[] = [];
     const t = this.auswahl >= 0 ? sim.turm[this.auswahl] : null;
 
     if (!t) {
-      const wechsel = this.satzWechselbar();
-      const w = wechsel ? 186 : 196;
-      turmSatz(this.satz).forEach((i, n) => {
+      for (const i of turmSatz(this.satz)) {
         const typ = TUERME[i]!;
         k.push({
-          x: 16 + n * (w + 10), y, w, h, titel: typ.name, unter: `${typ.kosten}`, bild: `tuerme/${typ.sockel}`,
+          x, y: platz(76), w, h: 76, titel: typ.name, unter: `${typ.kosten}`, bild: `tuerme/${typ.sockel}`,
           aktiv: !(typ.art === "kommandant" && sim.kommandant()), gewaehlt: i === this.werkzeug,
           aktion: () => (this.werkzeug = i),
-        });
-      });
-      if (wechsel) {
-        k.push({
-          x: 16 + 5 * (w + 10), y, w: 92, h, titel: this.satz === "winter" ? "Ufer" : "Winter", unter: "Tab",
-          aktiv: true, aktion: () => this.wechsleSatz(),
         });
       }
       const welleText =
@@ -531,33 +500,25 @@ export default class TowerDefense implements Game {
         : sim.welle >= WELLEN.length ? "Letzte Welle läuft" : "Welle läuft";
       const welleUnter =
         sim.phase === "welle" && sim.kannWelleStarten() ? `früher: +${fruehstartBonus(sim.welle + 1)}` : "Enter";
-      k.push({
-        x: BREITE - 16 - 250, y, w: 250, h, titel: welleText, unter: welleUnter,
-        aktiv: sim.kannWelleStarten(), aktion: () => sim.starteWelle(),
-      });
+      k.push({ x, y: unten(70), w, h: 70, titel: welleText, unter: welleUnter, aktiv: sim.kannWelleStarten(), aktion: () => sim.starteWelle() });
+      k.push({ x, y: unten(70) - 54, w, h: 46, titel: "Hauptmenü", unter: "Esc", aktiv: true, aktion: () => this.oeffneMenue() });
       return k;
     }
 
     const c = this.auswahl;
-    let x = 16;
-    const breite = (w: number) => {
-      const r = x;
-      x += w + 10;
-      return r;
-    };
-    k.push({ x: breite(300), y, w: 300, h, titel: `${t.typ.name} · Stufe ${t.stufe}`, unter: this.turmInfo(t), aktiv: false, bild: `tuerme/${t.typ.sockel}`, aktion: () => {} });
+    k.push({ x, y: platz(96), w, h: 96, titel: `${t.typ.name} · Stufe ${t.stufe}`, unter: this.turmInfo(t), aktiv: false, bild: `tuerme/${t.typ.sockel}`, aktion: () => {} });
 
     const radius = sim.lichtRadius(t);
     if (t.typ.art === "kommandant") {
       const bereit = sim.kannQuaken();
       k.push({
-        x: breite(190), y, w: 190, h, titel: "Großer Quak", unter: bereit ? "Q · Gegner erstarren" : `wieder in ${Math.ceil(sim.quakAbklingen)} s`,
+        x, y: platz(64), w, h: 64, titel: "Großer Quak", unter: bereit ? "Q · Gegner erstarren" : `wieder in ${Math.ceil(sim.quakAbklingen)} s`,
         aktiv: bereit, aktion: () => this.quaken(),
       });
     } else {
-    const lichtTitel = radius <= 0 ? "Kein Licht" : t.lichtAn ? "Licht abdecken" : "Licht aufdecken";
-    const lichtUnter = radius <= 0 ? "dunkler Turm" : t.lichtAbklingen > 0 ? `wieder in ${Math.ceil(t.lichtAbklingen)} s` : "Rechtsklick";
-    k.push({ x: breite(190), y, w: 190, h, titel: lichtTitel, unter: lichtUnter, aktiv: radius > 0 && t.lichtAbklingen <= 0, aktion: () => this.lichtSchalten(c) });
+      const lichtTitel = radius <= 0 ? "Kein Licht" : t.lichtAn ? "Licht abdecken" : "Licht aufdecken";
+      const lichtUnter = radius <= 0 ? "dunkler Turm" : t.lichtAbklingen > 0 ? `wieder in ${Math.ceil(t.lichtAbklingen)} s` : "Rechtsklick";
+      k.push({ x, y: platz(64), w, h: 64, titel: lichtTitel, unter: lichtUnter, aktiv: radius > 0 && t.lichtAbklingen <= 0, aktion: () => this.lichtSchalten(c) });
     }
 
     const kosten = sim.ausbauKosten(t);
@@ -565,19 +526,19 @@ export default class TowerDefense implements Game {
       const optionen = t.stufe === 1 ? t.typ.stufe2 : t.typ.stufe3;
       optionen.forEach((o, i) => {
         k.push({
-          x: breite(230), y, w: 230, h, titel: o.name, unter: `${o.text} · ${kosten}`,
+          x, y: platz(64), w, h: 64, titel: o.name, unter: `${o.text} · ${kosten}`,
           aktiv: sim.gluehwuermchen >= kosten, aktion: () => sim.ausbauen(c, i as 0 | 1),
         });
       });
     } else {
-      const s = t.typ.stufe3.find((o) => o.id === t.spezial);
-      k.push({ x: breite(470), y, w: 470, h, titel: `Spezialisiert: ${s?.name ?? ""}`, unter: s?.text ?? "", aktiv: false, aktion: () => {} });
+      const sp = t.typ.stufe3.find((o) => o.id === t.spezial);
+      k.push({ x, y: platz(64), w, h: 64, titel: `Spezialisiert: ${sp?.name ?? ""}`, unter: sp?.text ?? "", aktiv: false, aktion: () => {} });
     }
     k.push({
-      x: breite(160), y, w: 160, h, titel: "Verkaufen", unter: `+${sim.verkaufWert(t)} (${Math.round(VERKAUFS_ANTEIL * 100)} %)`,
+      x, y: platz(64), w, h: 64, titel: "Verkaufen", unter: `+${sim.verkaufWert(t)} (${Math.round(VERKAUFS_ANTEIL * 100)} %)`,
       aktiv: true, aktion: () => { sim.verkaufe(c); this.auswahl = -1; },
     });
-    k.push({ x: BREITE - 16 - 110, y, w: 110, h, titel: "Fertig", unter: "Esc", aktiv: true, aktion: () => (this.auswahl = -1) });
+    k.push({ x, y: unten(56), w, h: 56, titel: "Fertig", unter: "Esc", aktiv: true, aktion: () => (this.auswahl = -1) });
     return k;
   }
 
@@ -595,8 +556,8 @@ export default class TowerDefense implements Game {
 
   private layout(): void {
     const g = fitCanvas(this.ctx.canvas, this.ctx);
-    this.skala = Math.min(g.width / BREITE, g.height / GESAMT_H);
-    this.versatzX = (g.width - BREITE * this.skala) / 2;
+    this.skala = Math.min(g.width / GESAMT_B, g.height / GESAMT_H);
+    this.versatzX = (g.width - GESAMT_B * this.skala) / 2;
     this.versatzY = (g.height - GESAMT_H * this.skala) / 2;
   }
 
@@ -637,6 +598,229 @@ export default class TowerDefense implements Game {
     this.zeichneLeiste(ctx);
     const p = this.sim.phase;
     if (p === "sieg" || p === "niederlage" || this.pause) this.zeichneEnde(ctx);
+    if (this.menue) this.zeichneMenue(ctx);
+    ctx.restore();
+  }
+
+  // -------------------------------------------------------------- Hauptmenue
+
+  private oeffneMenue(): void {
+    this.menue = true;
+    this.laeuft = this.sim.welle > 0 && this.sim.phase !== "sieg" && this.sim.phase !== "niederlage";
+    this.menueKarte = this.kartenId;
+    this.menueSchwierigkeit = this.schwierigkeit;
+  }
+
+  private spielen(): void {
+    const gleich = this.menueKarte === this.kartenId && this.menueSchwierigkeit === this.schwierigkeit;
+    this.schwierigkeit = this.menueSchwierigkeit;
+    merke(SCHWIERIGKEIT_SCHLUESSEL, this.schwierigkeit);
+    if (!gleich || !this.laeuft) this.waehleKarte(this.menueKarte);
+    this.menue = false;
+    this.pause = false;
+  }
+
+  private menueKnoepfe(): Array<{ x: number; y: number; w: number; h: number; aktion: () => void }> {
+    const k: Array<{ x: number; y: number; w: number; h: number; aktion: () => void }> = [];
+    KARTEN_REIHENFOLGE.forEach((id, i) => {
+      k.push({ x: MENUE_LINKS + 16, y: 200 + i * 128, w: MENUE_BREITE - 32, h: 116, aktion: () => (this.menueKarte = id) });
+    });
+    const rx = GESAMT_B - MENUE_LINKS - MENUE_BREITE;
+    (["leicht", "normal"] as const).forEach((sw, i) => {
+      k.push({ x: rx + 16 + i * ((MENUE_BREITE - 40) / 2 + 8), y: 200, w: (MENUE_BREITE - 40) / 2, h: 58, aktion: () => (this.menueSchwierigkeit = sw) });
+    });
+    k.push({ x: rx + 16, y: 304, w: MENUE_BREITE - 32, h: 44, aktion: () => this.ton.schalteStumm() });
+    const bw = 300;
+    const bx = (GESAMT_B - bw) / 2;
+    if (this.laeuft) {
+      k.push({ x: bx - bw / 2 - 8, y: GESAMT_H - 104, w: bw, h: 64, aktion: () => { this.menue = false; } });
+      k.push({ x: bx + bw / 2 + 8, y: GESAMT_H - 104, w: bw, h: 64, aktion: () => { this.laeuft = false; this.spielen(); } });
+    } else {
+      k.push({ x: bx, y: GESAMT_H - 104, w: bw, h: 64, aktion: () => this.spielen() });
+    }
+    return k;
+  }
+
+  private menueSchritt(): void {
+    if (this.input.wasPressed("a")) {
+      if (this.laeuft && this.menueKarte === this.kartenId && this.menueSchwierigkeit === this.schwierigkeit) this.menue = false;
+      else this.spielen();
+      return;
+    }
+    if (this.input.wasPressed("down") && this.laeuft) {
+      this.menue = false;
+      return;
+    }
+    if (this.input.wasPressed("left") || this.input.wasPressed("right")) {
+      const i = KARTEN_REIHENFOLGE.indexOf(this.menueKarte);
+      this.menueKarte = KARTEN_REIHENFOLGE[(i + 1) % KARTEN_REIHENFOLGE.length]!;
+    }
+    if (this.input.pointer.pressed && !this.rechts) {
+      const { x, y } = this.zeiger();
+      for (const b of this.menueKnoepfe()) {
+        if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
+          b.aktion();
+          break;
+        }
+      }
+    }
+    this.rechts = false;
+  }
+
+  private zeichneMenue(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    ctx.fillStyle = NACHT;
+    ctx.fillRect(0, 0, GESAMT_B, GESAMT_H);
+    const hg = bildRoh("hauptmenue");
+    if (hg) {
+      // fuellend skalieren, mittig
+      const s = Math.max(GESAMT_B / hg.naturalWidth, GESAMT_H / hg.naturalHeight);
+      const w = hg.naturalWidth * s;
+      const h = hg.naturalHeight * s;
+      ctx.drawImage(hg, (GESAMT_B - w) / 2, (GESAMT_H - h) / 2, w, h);
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = TEXT;
+    ctx.font = `700 46px ${SERIF}`;
+    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowBlur = 12;
+    ctx.fillText("Laternenufer", GESAMT_B / 2, 58);
+    ctx.shadowBlur = 0;
+
+    const zeiger = this.zeiger();
+    const knoepfe = this.menueKnoepfe();
+    const ueber = (b: { x: number; y: number; w: number; h: number }) =>
+      zeiger.x >= b.x && zeiger.x < b.x + b.w && zeiger.y >= b.y && zeiger.y < b.y + b.h;
+    const flaeche = (b: { x: number; y: number; w: number; h: number }, aktiv: boolean) => {
+      ctx.fillStyle = aktiv ? "rgba(242, 163, 74, 0.2)" : ueber(b) ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)";
+      ctx.strokeStyle = aktiv ? ORANGE : "rgba(233, 226, 213, 0.22)";
+      ctx.lineWidth = aktiv ? 2 : 1;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 10);
+      ctx.fill();
+      ctx.stroke();
+    };
+    const tafel = (x: number, titel: string, h: number) => {
+      ctx.fillStyle = "rgba(13, 22, 38, 0.86)";
+      ctx.strokeStyle = RAND_FARBE;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x, 130, MENUE_BREITE, h, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = "left";
+      ctx.fillStyle = ORANGE;
+      ctx.font = `600 20px ${SERIF}`;
+      ctx.fillText(titel, x + 18, 164);
+    };
+
+    // links: Karten
+    tafel(MENUE_LINKS, "Karte wählen", 340);
+    KARTEN_REIHENFOLGE.forEach((id, i) => {
+      const b = knoepfe[i]!;
+      const def = KARTEN_DEFS[id];
+      flaeche(b, id === this.menueKarte);
+      const vorschau = bildRoh(def.skin ? `${def.skin}/spielfeld` : "spielfeld");
+      const vw = 150;
+      const vh = 84;
+      if (vorschau) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(b.x + 12, b.y + 16, vw, vh, 6);
+        ctx.clip();
+        ctx.drawImage(vorschau, b.x + 12, b.y + 16, vw, vh);
+        ctx.restore();
+      }
+      ctx.textAlign = "left";
+      ctx.fillStyle = TEXT;
+      ctx.font = `600 19px ${SERIF}`;
+      ctx.fillText(def.name, b.x + vw + 26, b.y + 38);
+      ctx.fillStyle = TEXT_BLASS;
+      ctx.font = `13px ${SANS}`;
+      const teile = def.untertitel.split(", ");
+      teile.forEach((t, z) => ctx.fillText(t, b.x + vw + 26, b.y + 64 + z * 18, b.w - vw - 36));
+    });
+
+    // rechts: Einstellungen und Tasten
+    const rx = GESAMT_B - MENUE_LINKS - MENUE_BREITE;
+    tafel(rx, "Einstellungen", 600);
+    const n = KARTEN_REIHENFOLGE.length;
+    ctx.font = `13px ${SANS}`;
+    ctx.fillStyle = TEXT_BLASS;
+    ctx.fillText("Schwierigkeit", rx + 18, 188);
+    (["leicht", "normal"] as const).forEach((sw, i) => {
+      const b = knoepfe[n + i]!;
+      flaeche(b, sw === this.menueSchwierigkeit);
+      ctx.textAlign = "center";
+      ctx.fillStyle = TEXT;
+      ctx.font = `600 16px ${SERIF}`;
+      ctx.fillText(sw === "leicht" ? "Leicht" : "Normal", b.x + b.w / 2, b.y + 21);
+      ctx.fillStyle = TEXT_BLASS;
+      ctx.font = `11.5px ${SANS}`;
+      ctx.fillText(sw === "leicht" ? "ein Eingang" : "2. Eingang ab Welle 15", b.x + b.w / 2, b.y + 41, b.w - 10);
+    });
+    const tonKnopf = knoepfe[n + 2]!;
+    flaeche(tonKnopf, false);
+    ctx.textAlign = "left";
+    ctx.fillStyle = TEXT;
+    ctx.font = `600 15px ${SANS}`;
+    ctx.fillText(`Ton: ${this.ton.stumm ? "aus" : "an"}`, tonKnopf.x + 14, tonKnopf.y + 22);
+    ctx.fillStyle = TEXT_BLASS;
+    ctx.font = `12px ${SANS}`;
+    ctx.textAlign = "right";
+    ctx.fillText("Klick oder M", tonKnopf.x + tonKnopf.w - 14, tonKnopf.y + 22);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = ORANGE;
+    ctx.font = `600 17px ${SERIF}`;
+    ctx.fillText("Tastenkürzel", rx + 18, 384);
+    const tasten: Array<[string, string]> = [
+      ["Linksklick", "bauen / Turm wählen"],
+      ["Rechtsklick", "Licht abdecken"],
+      ["← →", "Turm wechseln"],
+      ["Enter", "Welle starten"],
+      ["Q", "Großer Quak"],
+      ["L", "Lichtkarte"],
+      ["M", "Ton an/aus"],
+      ["Leertaste / P", "Pause"],
+      ["Esc", "Auswahl weg / Menü"],
+    ];
+    tasten.forEach(([t, w], i) => {
+      const y = 414 + i * 32;
+      ctx.fillStyle = "rgba(255,255,255,0.07)";
+      ctx.beginPath();
+      ctx.roundRect(rx + 16, y - 12, 118, 24, 6);
+      ctx.fill();
+      ctx.fillStyle = TEXT;
+      ctx.font = `600 13px ${SANS}`;
+      ctx.textAlign = "center";
+      ctx.fillText(t, rx + 75, y);
+      ctx.textAlign = "left";
+      ctx.fillStyle = TEXT_BLASS;
+      ctx.font = `13px ${SANS}`;
+      ctx.fillText(w, rx + 146, y, MENUE_BREITE - 160);
+    });
+
+    // unten: Spielen / Weiter
+    const unten = knoepfe.slice(n + 3);
+    const titel = this.laeuft ? ["Weiter", "Neues Spiel"] : ["Spielen"];
+    const unter = this.laeuft ? ["Esc", "mit der gewählten Karte"] : ["Enter"];
+    unten.forEach((b, i) => {
+      ctx.fillStyle = i === 0 ? (ueber(b) ? "#f6b45e" : ORANGE) : ueber(b) ? "#2b3d5a" : "#172336";
+      ctx.strokeStyle = ORANGE;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.fillStyle = i === 0 ? "#1a1208" : TEXT;
+      ctx.font = `700 24px ${SERIF}`;
+      ctx.fillText(titel[i]!, b.x + b.w / 2, b.y + 26);
+      ctx.font = `12px ${SANS}`;
+      ctx.fillText(unter[i]!, b.x + b.w / 2, b.y + 48);
+    });
     ctx.restore();
   }
 
@@ -971,15 +1155,18 @@ export default class TowerDefense implements Game {
     const wipp = t.wippen > 0 ? Math.sin((t.wippen / 0.18) * Math.PI) * 4 : 0;
     const huepf = t.quak > 0 ? Math.abs(Math.sin((t.quak / 0.9) * Math.PI * 3)) * 9 : 0;
     const atmen = Math.sin(zeit * 2.2 + t.zelle) * 0.025;
-    const enteFuss = fuss - hoehe * (1 - (STANDFLAECHE[t.typ.sockel] ?? 0.2)) + wipp - huepf;
-    const img = bild(`enten/${name}`);
+    const daneben = !!t.typ.enteDaneben;
+    const enteFuss = daneben ? fuss + 4 + wipp - huepf : fuss - hoehe * (1 - (STANDFLAECHE[t.typ.sockel] ?? 0.2)) + wipp - huepf;
+    const enteX = daneben ? m.x + 21 : m.x;
+    const groesse = daneben ? 0.4 : 0.5;
+    const img = t.typ.ente ? bild(`enten/${name}`) : null;
     if (img) {
-      const w = img.naturalWidth / 2;
-      const h = img.naturalHeight / 2;
+      const w = img.naturalWidth * groesse;
+      const h = img.naturalHeight * groesse;
       const hy = h * (1 + atmen);
       const wx = w * (1 - atmen * 0.6);
-      ctx.drawImage(img, m.x - wx / 2, enteFuss - hy, wx, hy);
-      this.zeichneOutfit(ctx, t, name, m.x - wx / 2, enteFuss - hy, wx, hy);
+      ctx.drawImage(img, enteX - wx / 2, enteFuss - hy, wx, hy);
+      this.zeichneOutfit(ctx, t, name, enteX - wx / 2, enteFuss - hy, wx, hy);
     }
     ctx.restore();
 
@@ -1021,7 +1208,7 @@ export default class TowerDefense implements Game {
     }
     // Fackelstrahl, beim Kettenstrahl als zuckende Blitze zu den weiteren Zielen
     if (t.typ.art === "fackel" && t.ziel && t.ziel.leben > 0 && this.sim.phase === "welle") {
-      const von = { x: m.x, y: enteFuss - 22 };
+      const von = t.typ.enteDaneben ? { x: m.x + 4, y: fuss - hoehe * 0.8 } : { x: m.x, y: enteFuss - 22 };
       const z = t.ziel;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
@@ -1183,11 +1370,59 @@ export default class TowerDefense implements Game {
       if (s.art === "lehm") {
         const p = Math.min(1, s.zeit / s.dauer);
         const bogen = Math.sin(p * Math.PI) * FELD * 0.9;
-        this.icon(ctx, "icons/lehmkugel", s.x, s.y - bogen, 16, 0);
+        if (s.turm.typ.id === "schneeball") this.schneeball(ctx, s.x, s.y - bogen, 6.5);
+        else this.icon(ctx, "icons/lehmkugel", s.x, s.y - bogen, 16, 0);
+      } else if (s.turm.typ.id === "eiszapfen") {
+        this.eiszapfen(ctx, s.x, s.y, Math.atan2(s.zielY - s.vonY, s.zielX - s.vonX));
       } else {
         this.icon(ctx, "icons/samen", s.x, s.y, 13, Math.atan2(s.zielY - s.y, s.zielX - s.x));
       }
     }
+  }
+
+  private schneeball(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+    ctx.fillStyle = "rgba(20, 40, 70, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + r + 6, r, r * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f7fbff";
+    ctx.strokeStyle = "#5d7fa6";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#cfe0f2";
+    ctx.beginPath();
+    ctx.arc(x + r * 0.3, y + r * 0.3, r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** Eiszapfen als Pfeil: Spitze voraus, kleine Eisfedern hinten */
+  private eiszapfen(ctx: CanvasRenderingContext2D, x: number, y: number, winkel: number): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(winkel);
+    ctx.fillStyle = "#e6f6ff";
+    ctx.strokeStyle = "#3f6f9a";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(13, 0);
+    ctx.lineTo(-6, -3.2);
+    ctx.lineTo(-11, 0);
+    ctx.lineTo(-6, 3.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#9fd3f0";
+    ctx.beginPath();
+    ctx.moveTo(-8, 0);
+    ctx.lineTo(-14, -5);
+    ctx.lineTo(-11, 0);
+    ctx.lineTo(-14, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   private icon(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, hoehe: number, winkel: number): void {
@@ -1211,7 +1446,7 @@ export default class TowerDefense implements Game {
     for (const e of this.sim.effekte) {
       const p = e.zeit / e.dauer;
       if (e.art === "spritzer") {
-        ctx.fillStyle = `rgba(140, 92, 52, ${1 - p})`;
+        ctx.fillStyle = this.sim.karte.stimmung === "tag" ? `rgba(240, 247, 255, ${1 - p})` : `rgba(140, 92, 52, ${1 - p})`;
         for (let i = 0; i < 6; i++) {
           const w = (i / 6) * Math.PI * 2;
           ctx.beginPath();
@@ -1396,7 +1631,6 @@ export default class TowerDefense implements Game {
     }
 
     if (sim.welle === 0 && sim.phase === "bau" && !this.zeigeFps) this.zeichneEinfuehrung(ctx);
-    this.zeichneKartenWahl(ctx);
     const boss = sim.gegner.find((g) => g.typ.schlucktLicht > 0 && g.leben > 0);
     if (boss) {
       const bw = 320;
@@ -1544,11 +1778,11 @@ export default class TowerDefense implements Game {
 
   private zeichneLeiste(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = "#101a2c";
-    ctx.fillRect(0, KARTE_H, BREITE, LEISTE_H);
+    ctx.fillRect(BREITE, 0, SEITE_W, KARTE_H);
     ctx.strokeStyle = RAND_FARBE;
     ctx.beginPath();
-    ctx.moveTo(0, KARTE_H + 0.5);
-    ctx.lineTo(BREITE, KARTE_H + 0.5);
+    ctx.moveTo(BREITE + 0.5, 0);
+    ctx.lineTo(BREITE + 0.5, KARTE_H);
     ctx.stroke();
     const zeiger = this.zeiger();
     for (const k of this.knoepfe()) {

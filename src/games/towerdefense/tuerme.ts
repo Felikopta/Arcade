@@ -23,8 +23,10 @@ export interface TurmTyp {
   name: string;
   /** Sockel-Sprite in bilder/tuerme */
   sockel: string;
-  /** Enten-Sprite in bilder/enten (ohne _richtung.png) */
-  ente: string;
+  /** Enten-Sprite in bilder/enten (ohne _richtung.png), null = Turm ohne Ente */
+  ente: string | null;
+  /** Ente steht neben dem Turm statt darauf */
+  enteDaneben?: boolean;
   kosten: number;
   reichweite: number;
   schaden: number;
@@ -121,7 +123,7 @@ export const TUERME: TurmTyp[] = [
     farbe: "#eef4fb", rolle: "Spritzschaden, Treffer bremsen kurz, trifft keine Flieger", bremstTreffer: 0.8,
   },
   {
-    id: "eiszapfen", art: "blasrohr", satz: "winter", name: "Eiszapfen-Turm", sockel: "sockel_eiszapfen", ente: "erpel_blasrohr",
+    id: "eiszapfen", art: "blasrohr", satz: "winter", name: "Eiszapfen-Turm", sockel: "sockel_eiszapfen", ente: null,
     kosten: 50, reichweite: 3.5, schaden: 6, takt: 1.4, spritzer: 0, licht: 0, trifftFlieger: true, geschoss: "samen",
     stufe2: [SCHADEN, WEITE],
     stufe3: [
@@ -144,7 +146,7 @@ export const TUERME: TurmTyp[] = [
     farbe: "#f2a34a", rolle: "bremst im Licht, wärmt leicht (1 Schaden/s), lenkt Wege", glut: 1,
   },
   {
-    id: "waerme", art: "fackel", satz: "winter", name: "Wärme-Strahler", sockel: "sockel_waerme", ente: "ente_linse",
+    id: "waerme", art: "fackel", satz: "winter", name: "Wärme-Strahler", sockel: "sockel_waerme", ente: "ente_linse", enteDaneben: true,
     kosten: 120, reichweite: 3, schaden: 4, takt: 0, spritzer: 0, licht: 1, trifftFlieger: true, geschoss: "strahl",
     stufe2: [SCHADEN, WEITE],
     stufe3: [

@@ -46,6 +46,11 @@ export function bild(name: string): HTMLImageElement | null {
   return fertig(cache.get(name));
 }
 
+/** Bild ohne Skin-Suche, z.B. bildRoh("winter/spielfeld") fuer Vorschauen */
+export function bildRoh(name: string): HTMLImageElement | null {
+  return fertig(cache.get(name));
+}
+
 /** Hoehe in Feldern, in der die Gegner-Bilder gespeichert sind (siehe Skalierung im Asset-Skript). */
 export const GESPEICHERTE_GROESSE: Record<string, number> = {
   wiesel: 0.75,

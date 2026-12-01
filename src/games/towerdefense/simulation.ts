@@ -167,7 +167,11 @@ export class Simulation {
   private wechsel = 0;
   private naechsteId = 1;
 
-  constructor(karte: Karte = KARTE) {
+  /** Schwierigkeit: kommt ab Welle 15 ein zweiter Eingang dazu? */
+  readonly zweiterEingang: boolean;
+
+  constructor(karte: Karte = KARTE, optionen: { zweiterEingang?: boolean } = {}) {
+    this.zweiterEingang = optionen.zweiterEingang ?? true;
     this.karte = karte;
     this.gelaende = karte.gelaende;
     this.ziel = karte.ziel;
@@ -241,7 +245,7 @@ export class Simulation {
   /** Eingaenge, aus denen die naechste (oder laufende) Welle kommt. */
   aktiveStarts(): number[] {
     const nummer = this.phase === "bau" ? this.welle + 1 : this.welle;
-    return nummer >= ZWEITER_EINGANG_AB ? this.starts : [this.starts[0]!];
+    return this.zweiterEingang && nummer >= ZWEITER_EINGANG_AB ? this.starts : [this.starts[0]!];
   }
 
   /** Weg eines Typs von jedem aktiven Eingang zur Laterne. */

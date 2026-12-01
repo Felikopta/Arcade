@@ -62,3 +62,14 @@ describe("Eisloch-Wege", () => {
     expect(sim.phase).not.toBe("welle");
   });
 });
+
+describe("Schwierigkeit", () => {
+  it("Leicht: auch ab Welle 15 nur ein Eingang", () => {
+    const leicht = new Simulation(EIS, { zweiterEingang: false });
+    const normal = new Simulation(EIS);
+    leicht.welle = 14;
+    normal.welle = 14;
+    expect(leicht.aktiveStarts().length).toBe(1);
+    expect(normal.aktiveStarts().length).toBe(2);
+  });
+});
