@@ -66,8 +66,13 @@ export const GEGNER: Record<GegnerArt, GegnerTyp> = {
 };
 
 /** Lichtscheu und Schlamm je Wegkarte */
-export const WEG_EIGENSCHAFTEN: Record<WegArt, { lichtscheu: number; schlammFrei: boolean }> = {
-  wiesel: { lichtscheu: 4, schlammFrei: false },
-  molch: { lichtscheu: 1, schlammFrei: true },
-  kurz: { lichtscheu: 0, schlammFrei: false },
+/**
+ * Duennes Eis (Karte Eisloch): eis = Preis des Feldes, eisTempo = Faktor aufs Tempo.
+ * Das leichte Wiesel rutscht schnell drueber, der schwere Molch bricht fast ein
+ * und meidet es, der Waechter stapft langsam hinueber.
+ */
+export const WEG_EIGENSCHAFTEN: Record<WegArt, { lichtscheu: number; schlammFrei: boolean; eis: number; eisTempo: number }> = {
+  wiesel: { lichtscheu: 4, schlammFrei: false, eis: 1, eisTempo: 1.35 },
+  molch: { lichtscheu: 1, schlammFrei: true, eis: 4, eisTempo: 0.5 },
+  kurz: { lichtscheu: 0, schlammFrei: false, eis: 2, eisTempo: 0.8 },
 };

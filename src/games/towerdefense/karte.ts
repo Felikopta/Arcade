@@ -1,15 +1,16 @@
 /**
- * Die Schilfbucht: 24 x 14 Felder ueber dem Spielfeldbild (bilder/spielfeld.jpg).
+ * Die Karten: 24 x 14 Felder ueber einem fertig gemalten Spielfeldbild.
  *
- * Das Bild ist fertig gemalt (Wald, See, Steg, Laterne). Hier steht nur, welches
+ * Das Bild zeigt alles (Wald, Wasser, Eis, Laterne). Hier steht nur, welches
  * Feld was ist - passend zu dem, was man auf dem Bild sieht. Felsen, Baumstumpf
  * und Nest kommen als eigene Sprites dazu.
  *
- *   #  gesperrt (Wald, Berge, tiefes Wasser, gemalte Felsen und Steg)
- *   .  Wiese        m  Schlamm        ~  Seichtwasser
- *   w  Waldweg: dunkler Waldrand, aus dem die Gegner kommen (begehbar, nicht bebaubar)
+ *   #  gesperrt (Wald, Berge, tiefes Wasser, gemalte Felsen, Steg, Eisloch)
+ *   .  Wiese / Schneewiese          m  Schlamm (Schilfbucht)
+ *   ~  Seichtwasser / Schneewehe    i  duennes Eis (Eisloch)
+ *   w  Waldweg: Rand, aus dem die Gegner kommen (begehbar, nicht bebaubar)
  *   F  grosser Fels   f  kleiner Fels   S  Baumstumpf   (feste Hindernisse)
- *   L  Hafenlaterne (Ziel)   N  Entennest
+ *   L  Laterne (Ziel)   N  Entennest
  */
 
 export const SPALTEN = 24;
@@ -17,29 +18,14 @@ export const ZEILEN = 14;
 /** Pixel pro Feld. Simulation und Zeichnen rechnen in diesen Spielfeld-Pixeln. */
 export const FELD = 56;
 
-const PLAN = [
-  "########################",
-  "########################",
-  "########################",
-  "########.......~~#######",
-  "######......Fmm..#######",
-  "####..............~#####",
-  "###....F.........L~#####",
-  "www..............N######",
-  "###...............~~####",
-  "###......S.........~####",
-  "####..mmm.........~~####",
-  "####..........f....~#~##",
-  "wwww.................~~#",
-  "####..................~#",
-];
-
 export const enum Gelaende {
   Wiese = 0,
   Schlamm = 1,
   Seicht = 2,
   Waldweg = 3,
   Gesperrt = 4,
+  /** duennes Eis: nicht bebaubar, leichte Gegner rutschen schneller, schwere brechen fast ein */
+  Eis = 5,
 }
 
 export type PropArt = "fels_gross" | "fels_klein" | "baumstumpf" | "nest";
@@ -49,13 +35,107 @@ export interface Prop {
   zelle: number;
 }
 
-export const ZIEL_X = 17;
-export const ZIEL_Y = 6;
-/** Eingaenge am linken Waldrand. Der zweite kommt erst ab Welle 15 dazu. */
-export const EINGAENGE: ReadonlyArray<readonly [x: number, y: number]> = [
-  [0, 7],
-  [0, 12],
-];
+export type KartenId = "schilfbucht" | "eisloch";
+
+export interface KartenDef {
+  id: KartenId;
+  name: string;
+  /** eine Zeile fuer die Kartenwahl */
+  untertitel: string;
+  /** Unterordner in bilder/ mit eigenen Bildern; was dort fehlt, kommt aus bilder/ selbst */
+  skin: string | null;
+  /** "nacht": blaue Stunde mit warmen Lichtkreisen, "tag": heller Wintertag */
+  stimmung: "nacht" | "tag";
+  plan: readonly string[];
+  /** Eingaenge (Feld x, y). Der zweite kommt erst ab Welle 15 dazu. */
+  eingaenge: ReadonlyArray<readonly [x: number, y: number]>;
+  /** Wo die gemalte Laterne leuchtet, in Feldern */
+  laterne: { x: number; y: number };
+  /** Wo zwischen den Wellen Enten schwimmen (Spielfeld-Pixel) */
+  seeEnten: { x: number; y: number; bahn: number; anzahl: number };
+  /** Ueberschrift der Einfuehrung vor Welle 1 */
+  auftrag: string;
+  /** Hinweis, wenn ab Welle 15 der zweite Eingang aufgeht */
+  zweiterEingang: string;
+  /** Text bei Sieg */
+  sieg: string;
+}
+
+export interface Karte extends KartenDef {
+  gelaende: Uint8Array;
+  props: Prop[];
+  ziel: number;
+  starts: number[];
+}
+
+const SCHILFBUCHT: KartenDef = {
+  id: "schilfbucht",
+  name: "Schilfbucht",
+  untertitel: "Blaue Stunde am See, Schlamm bremst",
+  skin: null,
+  stimmung: "nacht",
+  plan: [
+    "########################",
+    "########################",
+    "########################",
+    "########.......~~#######",
+    "######......Fmm..#######",
+    "####..............~#####",
+    "###....F.........L~#####",
+    "www..............N######",
+    "###...............~~####",
+    "###......S.........~####",
+    "####..mmm.........~~####",
+    "####..........f....~#~##",
+    "wwww.................~~#",
+    "####..................~#",
+  ],
+  eingaenge: [
+    [0, 7],
+    [0, 12],
+  ],
+  laterne: { x: 17.62, y: 5.85 },
+  seeEnten: { x: 1130, y: 238, bahn: 150, anzahl: 3 },
+  auftrag: "Schütze die Laterne am Steg!",
+  zweiterEingang: "Ab jetzt kommen sie auch von unten links!",
+  sieg: "Das Ufer ist sicher!",
+};
+
+const EISLOCH: KartenDef = {
+  id: "eisloch",
+  name: "Eisloch",
+  untertitel: "Sonniger Wintertag, dünnes Eis",
+  skin: "winter",
+  stimmung: "tag",
+  plan: [
+    "########################",
+    "########################",
+    "##########www.##########",
+    "######....F......#######",
+    "www..f.............#####",
+    "###.....iiiiiii.....####",
+    "###....iiiiiiiii....####",
+    "####...iiiiiiiiiii#L.###",
+    "####...iiiiiiiiii##N####",
+    "####....iiiiiiii....####",
+    "####.S....iiii....f..###",
+    "####..~~~......~~...####",
+    "#####.~~...f....#.######",
+    "##########......########",
+  ],
+  eingaenge: [
+    [0, 4],
+    [11, 2],
+  ],
+  laterne: { x: 19.62, y: 6.9 },
+  seeEnten: { x: 998, y: 462, bahn: 26, anzahl: 2 },
+  auftrag: "Schütze die Laterne am Eisloch!",
+  zweiterEingang: "Ab jetzt kommen sie auch von den Bergen oben!",
+  sieg: "Das Eisloch ist sicher!",
+};
+
+export const KARTEN_DEFS: Record<KartenId, KartenDef> = { schilfbucht: SCHILFBUCHT, eisloch: EISLOCH };
+export const KARTEN_REIHENFOLGE: readonly KartenId[] = ["schilfbucht", "eisloch"];
 
 export function zelleVon(x: number, y: number): number {
   return y * SPALTEN + x;
@@ -74,11 +154,13 @@ export function feldVon(px: number, py: number): number {
   return y * SPALTEN + x;
 }
 
-function lese(): { gelaende: Uint8Array; props: Prop[] } {
+function baue(def: KartenDef): Karte {
   const gelaende = new Uint8Array(SPALTEN * ZEILEN);
   const props: Prop[] = [];
-  PLAN.forEach((zeile, y) => {
-    if (zeile.length !== SPALTEN) throw new Error(`Karte: Zeile ${y} hat ${zeile.length} Zeichen`);
+  let ziel = -1;
+  if (def.plan.length !== ZEILEN) throw new Error(`Karte ${def.id}: ${def.plan.length} Zeilen`);
+  def.plan.forEach((zeile, y) => {
+    if (zeile.length !== SPALTEN) throw new Error(`Karte ${def.id}: Zeile ${y} hat ${zeile.length} Zeichen`);
     for (let x = 0; x < SPALTEN; x++) {
       const c = zelleVon(x, y);
       const z = zeile[x]!;
@@ -87,17 +169,34 @@ function lese(): { gelaende: Uint8Array; props: Prop[] } {
         : z === "m" ? Gelaende.Schlamm
         : z === "~" ? Gelaende.Seicht
         : z === "w" ? Gelaende.Waldweg
+        : z === "i" ? Gelaende.Eis
         : Gelaende.Gesperrt;
       if (z === "F") props.push({ art: "fels_gross", zelle: c });
       if (z === "f") props.push({ art: "fels_klein", zelle: c });
       if (z === "S") props.push({ art: "baumstumpf", zelle: c });
       if (z === "N") props.push({ art: "nest", zelle: c });
+      if (z === "L") ziel = c;
     }
   });
-  return { gelaende, props };
+  if (ziel < 0) throw new Error(`Karte ${def.id}: keine Laterne (L)`);
+  const starts = def.eingaenge.map(([x, y]) => zelleVon(x, y));
+  for (const s of starts) if (gelaende[s] === Gelaende.Gesperrt) throw new Error(`Karte ${def.id}: Eingang ${s} gesperrt`);
+  return { ...def, gelaende, props, ziel, starts };
 }
 
-export const KARTE = lese();
+const CACHE = new Map<KartenId, Karte>();
+
+export function karte(id: KartenId): Karte {
+  let k = CACHE.get(id);
+  if (!k) {
+    k = baue(KARTEN_DEFS[id]);
+    CACHE.set(id, k);
+  }
+  return k;
+}
+
+/** Die erste Karte (Schilfbucht): Standard fuer Tests und Leistungstest. */
+export const KARTE = karte("schilfbucht");
 
 /** Darf hier ein Turm stehen? (Gelaende allein, ohne Tuerme und Gegner) */
 export function bebaubar(g: Gelaende): boolean {

@@ -12,13 +12,13 @@ import { fitCanvas, type Game } from "../../shell/loop";
 import { Input, type Action } from "../../shell/input";
 import { submitScore } from "../../shell/save";
 import { unlock } from "../../shell/achievements";
-import { bild, GESPEICHERTE_GROESSE } from "./bilder";
-import { KARTE, ZIEL_X, ZIEL_Y } from "./karte";
-import type { WegArt } from "./gegner";
+import { bild, setzeSkin, GESPEICHERTE_GROESSE } from "./bilder";
+import { KARTEN_DEFS, KARTEN_REIHENFOLGE, karte, type KartenId } from "./karte";
+import { GEGNER, type GegnerTyp, type WegArt } from "./gegner";
 import { TUERME, VERKAUFS_ANTEIL } from "./tuerme";
 import { START_FLAMMEN, WELLEN, fruehstartBonus } from "./wellen";
 import {
-  FELD, SPALTEN, ZEILEN, Simulation, ZIEL, feldVon, mitte,
+  FELD, SPALTEN, ZEILEN, Simulation, feldVon, mitte,
   type Bauverbot, type Ereignis, type Gegner, type Richtung, type Turm, type Wegnetz,
 } from "./simulation";
 import { baueLeistungstest } from "./leistungstest";
@@ -36,6 +36,7 @@ const GESAMT_H = KARTE_H + LEISTE_H;
 // ----------------------------------------------------------------- Farben
 
 const NACHT = "#0d1626";
+const TAG = "#1d3247";
 const KARTE_FARBE = "rgba(16, 26, 44, 0.92)";
 const RAND_FARBE = "rgba(233, 179, 106, 0.28)";
 const TEXT = "#f1ece2";
@@ -45,9 +46,26 @@ const ROT = "#e5484d";
 const SERIF = "Fraunces, Georgia, 'Times New Roman', serif";
 const SANS = "Inter, system-ui, 'Segoe UI', sans-serif";
 
-/** Wo auf dem Spielfeldbild die gemalte Hafenlaterne leuchtet (Spielfeld-Pixel) */
-const LATERNE_X = 17.62 * FELD;
-const LATERNE_Y = 5.85 * FELD;
+/** Gegnernamen auf Karten mit eigenem Skin */
+const SKIN_NAMEN: Record<string, Record<string, string>> = {
+  winter: {
+    wiesel: "Frost-Hermelin", molch: "Eis-Molch", falter: "Frostfalter",
+    waechterKlein: "Kleiner Schneesturm-Wächter", waechter: "Schneesturm-Wächter",
+  },
+};
+
+/** Gemerkte Karte (nur Bequemlichkeit, darf fehlen) */
+const KARTEN_SCHLUESSEL = "towerdefense.karte";
+
+function gemerkteKarte(): KartenId {
+  try {
+    const k = localStorage.getItem(KARTEN_SCHLUESSEL);
+    if (k && k in KARTEN_DEFS) return k as KartenId;
+  } catch {
+    /* kein Speicher */
+  }
+  return "schilfbucht";
+}
 /** Flammen-Symbol in der Anzeige oben links (Ziel der fliegenden Flamme) */
 const FLAMMEN_X = 196;
 const FLAMMEN_Y = 32;
@@ -132,7 +150,8 @@ function ansicht(dx: number, dy: number): Richtung {
 export default class TowerDefense implements Game {
   private ctx!: CanvasRenderingContext2D;
   private input!: Input;
-  private sim = new Simulation();
+  private kartenId: KartenId = gemerkteKarte();
+  private sim = this.neueSimulation();
 
   private werkzeug = 0;
   private auswahl = -1;
@@ -156,6 +175,7 @@ export default class TowerDefense implements Game {
   private ton = new Ton();
   private quakGedrueckt = false;
   private stummGedrueckt = false;
+  private karteGedrueckt = false;
   /** 1 nach einem Flammenverlust, klingt ab (rotes Aufblinken der Anzeige) */
   private flammeBlitz = 0;
   private flammenHinweise = 0;
@@ -187,6 +207,7 @@ export default class TowerDefense implements Game {
       this.ton.wecken();
       if (e.code === "KeyQ") this.quakGedrueckt = true;
       if (e.code === "KeyM") this.stummGedrueckt = true;
+      if (e.code === "KeyK") this.karteGedrueckt = true;
     };
     canvas.addEventListener("contextmenu", kontext);
     canvas.addEventListener("pointerdown", runter);
@@ -204,7 +225,8 @@ export default class TowerDefense implements Game {
 
   /** index.html?leistungstest: viele Tuerme, 200 Gegner, FPS oben rechts. */
   starteLeistungstest(anzahlGegner = 200): void {
-    this.sim = new Simulation();
+    this.kartenId = "schilfbucht";
+    this.sim = this.neueSimulation();
     baueLeistungstest(this.sim, anzahlGegner);
     this.zeigeFps = true;
   }
@@ -213,8 +235,41 @@ export default class TowerDefense implements Game {
     return this.fps;
   }
 
+  private neueSimulation(): Simulation {
+    const k = karte(this.kartenId);
+    setzeSkin(k.skin);
+    return new Simulation(k);
+  }
+
+  /** Karte wechseln (nur vor der ersten Welle) */
+  private waehleKarte(id: KartenId): void {
+    if (id === this.kartenId) return;
+    this.kartenId = id;
+    try {
+      localStorage.setItem(KARTEN_SCHLUESSEL, id);
+    } catch {
+      /* egal */
+    }
+    this.neuesSpiel();
+    this.melde(`Karte: ${KARTEN_DEFS[id].name}`);
+  }
+
+  /** Name eines Gegners auf der aktuellen Karte */
+  private gegnerName(typ: GegnerTyp): string {
+    const skin = this.sim.karte.skin;
+    return (skin && SKIN_NAMEN[skin]?.[typ.art]) ?? typ.name;
+  }
+
+  private get laterneX(): number {
+    return this.sim.karte.laterne.x * FELD;
+  }
+
+  private get laterneY(): number {
+    return this.sim.karte.laterne.y * FELD;
+  }
+
   private neuesSpiel(): void {
-    this.sim = new Simulation();
+    this.sim = this.neueSimulation();
     this.gemeldet = false;
     this.auswahl = -1;
     this.pause = false;
@@ -240,6 +295,15 @@ export default class TowerDefense implements Game {
     }
     const quak = this.quakGedrueckt;
     this.quakGedrueckt = false;
+    if (this.karteGedrueckt) {
+      this.karteGedrueckt = false;
+      if (this.kartenWahl()) {
+        const i = KARTEN_REIHENFOLGE.indexOf(this.kartenId);
+        this.waehleKarte(KARTEN_REIHENFOLGE[(i + 1) % KARTEN_REIHENFOLGE.length]!);
+        this.input.endOfStep();
+        return;
+      }
+    }
 
     if (this.input.wasPressed("b")) this.lichtkarte = !this.lichtkarte;
 
@@ -287,7 +351,7 @@ export default class TowerDefense implements Game {
       if (e.includes("bossTot")) unlock("towerdefense.boss");
       if (e.includes("quak") && sim.letzterQuak >= 10) unlock("towerdefense.big-quak");
     }
-    if (e.includes("boss")) this.melde("Der Nebel-Wächter kommt! Er verschluckt das Licht naher Türme");
+    if (e.includes("boss")) this.melde(`Der ${this.gegnerName(GEGNER.waechter)} kommt! Er verschluckt das Licht naher Türme`);
     if (e.includes("flamme")) {
       this.flammeBlitz = 1;
       if (this.flammenHinweise < 3 && this.sim.flammen > 0) {
@@ -309,8 +373,53 @@ export default class TowerDefense implements Game {
     return this.sim.kommandant() ? { x: 14, y: 76, w: 250, h: 44 } : null;
   }
 
+  /** Kartenwahl oben rechts, nur vor der ersten Welle */
+  private kartenWahl(): Array<{ id: KartenId; x: number; y: number; w: number; h: number }> | null {
+    if (this.sim.welle > 0 || this.sim.phase !== "bau" || this.zeigeFps) return null;
+    const w = 168;
+    const h = 52;
+    const x0 = BREITE - 14 - KARTEN_REIHENFOLGE.length * (w + 8) + 8;
+    return KARTEN_REIHENFOLGE.map((id, i) => ({ id, x: x0 + i * (w + 8), y: 92, w, h }));
+  }
+
+  private zeichneKartenWahl(ctx: CanvasRenderingContext2D): void {
+    const wahl = this.kartenWahl();
+    if (!wahl) return;
+    const x0 = wahl[0]!.x - 10;
+    const breite = wahl[wahl.length - 1]!.x + wahl[0]!.w - x0 + 10;
+    this.karte(ctx, x0, 70, breite, 84);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = `12px ${SANS}`;
+    ctx.fillStyle = TEXT_BLASS;
+    ctx.fillText("Karte wählen (K)", x0 + 12, 82);
+    for (const k of wahl) {
+      const def = KARTEN_DEFS[k.id];
+      const aktiv = k.id === this.kartenId;
+      ctx.fillStyle = aktiv ? "rgba(242, 163, 74, 0.22)" : "rgba(255, 255, 255, 0.05)";
+      ctx.strokeStyle = aktiv ? ORANGE : "rgba(233, 226, 213, 0.25)";
+      ctx.lineWidth = aktiv ? 2 : 1;
+      ctx.beginPath();
+      ctx.roundRect(k.x, k.y, k.w, k.h, 9);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = TEXT;
+      ctx.font = `600 16px ${SERIF}`;
+      ctx.fillText(def.name, k.x + 12, k.y + 18);
+      ctx.fillStyle = TEXT_BLASS;
+      ctx.font = `11.5px ${SANS}`;
+      ctx.fillText(def.untertitel, k.x + 12, k.y + 37, k.w - 20);
+    }
+  }
+
   private klick(rechts: boolean): void {
     const { x, y } = this.zeiger();
+    for (const k of this.kartenWahl() ?? []) {
+      if (!rechts && x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) {
+        this.waehleKarte(k.id);
+        return;
+      }
+    }
     const q = this.quakKarte();
     if (q && !rechts && x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h) {
       this.quaken();
@@ -466,7 +575,7 @@ export default class TowerDefense implements Game {
     }
     const ctx = this.ctx;
     this.layout();
-    ctx.fillStyle = NACHT;
+    ctx.fillStyle = this.sim.karte.stimmung === "tag" ? TAG : NACHT;
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
     ctx.save();
@@ -507,6 +616,10 @@ export default class TowerDefense implements Game {
 
   /** Blaue Stunde: alles etwas dunkler, um jedes Licht ein warmer Kreis. */
   private zeichneDunkelheit(ctx: CanvasRenderingContext2D): void {
+    if (this.sim.karte.stimmung === "tag") {
+      this.zeichneWintertag(ctx);
+      return;
+    }
     if (!this.dunkel) {
       if (typeof document === "undefined") return;
       this.dunkel = document.createElement("canvas");
@@ -527,7 +640,7 @@ export default class TowerDefense implements Game {
       d.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r);
     };
     const flamme = this.laternenFlackern();
-    loch(LATERNE_X, LATERNE_Y + 20, 150 * flamme, 0.95);
+    loch(this.laterneX, this.laterneY + 20, 150 * flamme, 0.95);
     const lichter: Array<[number, number, number]> = [];
     for (const t of this.sim.turm) {
       if (!t || !this.sim.leuchtet(t)) continue;
@@ -548,7 +661,7 @@ export default class TowerDefense implements Game {
       ctx.fillStyle = gr;
       ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
     };
-    schein(LATERNE_X, LATERNE_Y, 120 * flamme, 0.32 * flamme);
+    schein(this.laterneX, this.laterneY, 120 * flamme, 0.32 * flamme);
     for (const [x, y, r] of lichter) schein(x, y + FELD * 0.7, r, 0.16);
     ctx.restore();
   }
@@ -685,7 +798,7 @@ export default class TowerDefense implements Game {
       versatz += 4;
     }
     if (falter) {
-      const z = mitte(ZIEL);
+      const z = mitte(sim.ziel);
       for (const s of sim.aktiveStarts()) this.punktlinie(ctx, [mitte(s), z], FALTER_FARBE, alpha * 0.8, 0);
     }
   }
@@ -717,7 +830,7 @@ export default class TowerDefense implements Game {
 
   private zeichneFiguren(ctx: CanvasRenderingContext2D, alpha: number): void {
     const liste: Array<{ y: number; male: () => void }> = [];
-    for (const p of KARTE.props) {
+    for (const p of this.sim.karte.props) {
       const m = mitte(p.zelle);
       const fuss = m.y + FELD * 0.38;
       liste.push({ y: fuss, male: () => (p.art === "nest" ? this.zeichneNest(ctx, m.x, fuss) : this.sprite(ctx, `props/${p.art}`, m.x, fuss)) });
@@ -1095,15 +1208,15 @@ export default class TowerDefense implements Game {
       } else if (e.art === "flamme") {
         // Flamme verlaesst die Laterne und fliegt zur Flammen-Anzeige oben links
         const k = p * p * (3 - 2 * p);
-        const fx = LATERNE_X + (FLAMMEN_X - LATERNE_X) * k;
-        const fy = LATERNE_Y - 20 + (FLAMMEN_Y - (LATERNE_Y - 20)) * k - Math.sin(p * Math.PI) * 90;
+        const fx = this.laterneX + (FLAMMEN_X - this.laterneX) * k;
+        const fy = this.laterneY - 20 + (FLAMMEN_Y - (this.laterneY - 20)) * k - Math.sin(p * Math.PI) * 90;
         ctx.globalAlpha = p < 0.85 ? 1 : (1 - p) / 0.15;
         this.icon(ctx, "icons/flamme", fx, fy, 30 - p * 8, Math.sin(p * 20) * 0.2);
         ctx.globalAlpha = Math.max(0, 1 - p * 1.6);
         ctx.fillStyle = ROT;
         ctx.font = `700 22px ${SANS}`;
         ctx.textAlign = "center";
-        ctx.fillText(`−${e.menge}`, LATERNE_X + 30, LATERNE_Y - 46 - p * 30);
+        ctx.fillText(`−${e.menge}`, this.laterneX + 30, this.laterneY - 46 - p * 30);
         ctx.globalAlpha = 1;
       } else if (e.art === "tod") {
         // Rauchwoelkchen und ein paar Funken
@@ -1248,6 +1361,7 @@ export default class TowerDefense implements Game {
     }
 
     if (sim.welle === 0 && sim.phase === "bau" && !this.zeigeFps) this.zeichneEinfuehrung(ctx);
+    this.zeichneKartenWahl(ctx);
     const boss = sim.gegner.find((g) => g.typ.schlucktLicht > 0 && g.leben > 0);
     if (boss) {
       const bw = 320;
@@ -1256,7 +1370,7 @@ export default class TowerDefense implements Game {
       ctx.textAlign = "center";
       ctx.font = `600 15px ${SERIF}`;
       ctx.fillStyle = TEXT;
-      ctx.fillText(boss.typ.name, BREITE / 2, 89);
+      ctx.fillText(this.gegnerName(boss.typ), BREITE / 2, 89);
       ctx.fillStyle = "rgba(0,0,0,0.5)";
       ctx.fillRect(bx + 16, 100, bw - 32, 6);
       ctx.fillStyle = "#a9bcdc";
@@ -1267,7 +1381,7 @@ export default class TowerDefense implements Game {
       ctx.fillStyle = ORANGE;
       ctx.textAlign = "left";
       ctx.font = `600 14px ${SANS}`;
-      ctx.fillText("Ab jetzt kommen sie auch von unten links!", 30, 141);
+      ctx.fillText(sim.karte.zweiterEingang, 30, 141);
     }
   }
 
@@ -1281,7 +1395,7 @@ export default class TowerDefense implements Game {
     ctx.textBaseline = "middle";
     ctx.font = `600 20px ${SERIF}`;
     ctx.fillStyle = TEXT;
-    ctx.fillText("Schütze die Laterne am Steg!", BREITE / 2, y + 24);
+    ctx.fillText(this.sim.karte.auftrag, BREITE / 2, y + 24);
     ctx.font = `14px ${SANS}`;
     ctx.fillStyle = TEXT_BLASS;
     ctx.fillText("Jeder Gegner, der das Nest erreicht, löscht Flammen der Laterne.", BREITE / 2, y + 50);
@@ -1290,12 +1404,51 @@ export default class TowerDefense implements Game {
     this.icon(ctx, "icons/flamme", x + w - 30, y + 46, 30, 0);
   }
 
+  /** Heller Wintertag: kein Dunkel, nur ein kuehler Hauch und sanfte Lichtkreise */
+  private zeichneWintertag(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    ctx.fillStyle = "rgba(150, 190, 235, 0.08)";
+    ctx.fillRect(0, 0, BREITE, KARTE_H);
+    ctx.globalCompositeOperation = "lighter";
+    const schein = (x: number, y: number, r: number, a: number) => {
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(255, 200, 120, ${a})`);
+      gr.addColorStop(1, "rgba(255, 200, 120, 0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    };
+    const flamme = this.laternenFlackern();
+    schein(this.laterneX, this.laterneY, 90 * flamme, 0.16 * flamme);
+    for (const t of this.sim.turm) {
+      if (!t || !this.sim.leuchtet(t)) continue;
+      const m = mitte(t.zelle);
+      schein(m.x, m.y, (this.sim.lichtRadius(t) + 0.6) * FELD, 0.07);
+    }
+    ctx.restore();
+  }
+
   /** Stimmung: Gluehwuermchen ueber der Wiese, Enten auf dem See zwischen den Wellen */
   private zeichneStimmung(ctx: CanvasRenderingContext2D): void {
     const t = performance.now() / 1000;
+    const tag = this.sim.karte.stimmung === "tag";
     ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    for (const s of this.schwirrer) {
+    if (tag) {
+      // Schneeflocken treiben schraeg ueber das Feld
+      ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+      for (let i = 0; i < this.schwirrer.length * 3; i++) {
+        const s = this.schwirrer[i % this.schwirrer.length]!;
+        const k = Math.floor(i / this.schwirrer.length);
+        const fall = 22 + 14 * s.tempo + k * 6;
+        const x = (((s.x + k * 0.31) * BREITE + t * 9 + Math.sin(t * 0.8 + s.phase + k) * 22) % (BREITE + 20)) - 10;
+        const y = (((s.y + k * 0.43) * KARTE_H + t * fall) % (KARTE_H + 20)) - 10;
+        const r = 1.1 + ((i * 7) % 3) * 0.55;
+        ctx.globalAlpha = 0.5 + 0.4 * ((i * 13) % 5) / 5;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else ctx.globalCompositeOperation = "lighter";
+    for (const s of tag ? [] : this.schwirrer) {
       const x = ((s.x * BREITE + t * 12 * s.tempo + Math.sin(t * 0.7 + s.phase) * 30) % (BREITE + 40)) - 20;
       const y = 120 + s.y * (KARTE_H - 200) + Math.sin(t * s.tempo + s.phase) * 18;
       const a = 0.25 + 0.35 * Math.max(0, Math.sin(t * 2.3 * s.tempo + s.phase * 3));
@@ -1311,12 +1464,14 @@ export default class TowerDefense implements Game {
     if (this.seeEnten < 0.02) return;
     ctx.save();
     ctx.globalAlpha = this.seeEnten;
-    for (let i = 0; i < 3; i++) {
+    const see = this.sim.karte.seeEnten;
+    const abstand = see.bahn < 60 ? 22 : 34;
+    for (let i = 0; i < see.anzahl; i++) {
       const bahn = t * 0.05 + i * 0.37;
       const p = (Math.sin(bahn * Math.PI * 2) + 1) / 2;
       const nachRechts = Math.cos(bahn * Math.PI * 2) > 0;
-      const x = 1130 + i * 34 + p * 150;
-      const y = 238 + i * 34 + Math.sin(t * 1.3 + i) * 2;
+      const x = see.x + i * abstand + p * see.bahn;
+      const y = see.y + i * (see.bahn < 60 ? 6 : 34) + Math.sin(t * 1.3 + i) * 2;
       const img = bild(`enten/erpel_zwille_${nachRechts ? "rechts" : "links"}`);
       if (!img) continue;
       const w = img.naturalWidth * 0.42;
@@ -1408,7 +1563,7 @@ export default class TowerDefense implements Game {
     ctx.textBaseline = "middle";
     ctx.font = `600 48px ${SERIF}`;
     const ende = sim.phase === "sieg" || sim.phase === "niederlage";
-    const titel = !ende ? "Pause" : sim.phase === "sieg" ? "Das Ufer ist sicher!" : "Die Laterne ist erloschen";
+    const titel = !ende ? "Pause" : sim.phase === "sieg" ? sim.karte.sieg : "Die Laterne ist erloschen";
     ctx.fillText(titel, BREITE / 2, KARTE_H / 2 - 24);
     ctx.font = `17px ${SANS}`;
     ctx.fillStyle = TEXT_BLASS;
@@ -1417,6 +1572,3 @@ export default class TowerDefense implements Game {
   }
 }
 
-// Ziel-Konstanten werden nur fuer die Doku gebraucht
-void ZIEL_X;
-void ZIEL_Y;

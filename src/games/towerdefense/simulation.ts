@@ -10,7 +10,7 @@
  * die nur neu gerechnet wird, wenn sich Tuerme oder Lichter aendern.
  */
 
-import { EINGAENGE, FELD, Gelaende, KARTE, SPALTEN, ZEILEN, ZIEL_X, ZIEL_Y, bebaubar, feldVon, mitte, zelleVon } from "./karte";
+import { FELD, Gelaende, KARTE, SPALTEN, ZEILEN, bebaubar, feldVon, mitte, type Karte } from "./karte";
 import { GESPERRT, UNERREICHBAR, baueWegkarte, naechstesFeld, wegVon, type Kostenfeld } from "./wegkarte";
 import { berechneLicht, type Lichtquelle } from "./licht";
 import { GEGNER, WEG_EIGENSCHAFTEN, type GegnerArt, type GegnerTyp, type WegArt } from "./gegner";
@@ -126,13 +126,17 @@ export interface Wegnetz {
   dist: Record<WegArt, Int32Array>;
 }
 
-export const ZIEL = zelleVon(ZIEL_X, ZIEL_Y);
-export const STARTS = EINGAENGE.map(([x, y]) => zelleVon(x, y));
+/** Ziel und Eingaenge der ersten Karte (fuer Tests und Leistungstest) */
+export const ZIEL = KARTE.ziel;
+export const STARTS = KARTE.starts;
 /** Ab dieser Welle kommen Gegner auch aus dem zweiten Eingang */
 export const ZWEITER_EINGANG_AB = 15;
 
 export class Simulation {
-  readonly gelaende = KARTE.gelaende;
+  readonly karte: Karte;
+  readonly gelaende: Uint8Array;
+  readonly ziel: number;
+  readonly starts: number[];
   readonly turm: (Turm | null)[] = new Array(SPALTEN * ZEILEN).fill(null);
   netz!: Wegnetz;
 
@@ -163,7 +167,11 @@ export class Simulation {
   private wechsel = 0;
   private naechsteId = 1;
 
-  constructor() {
+  constructor(karte: Karte = KARTE) {
+    this.karte = karte;
+    this.gelaende = karte.gelaende;
+    this.ziel = karte.ziel;
+    this.starts = karte.starts;
     this.aktualisiereWege();
   }
 
@@ -198,7 +206,7 @@ export class Simulation {
 
   /** Preis jedes Feldes fuer eine Wegkarte. */
   private kostenfeld(weg: WegArt, licht: Uint8Array | null, gesperrt: number): Kostenfeld {
-    const { lichtscheu, schlammFrei } = WEG_EIGENSCHAFTEN[weg];
+    const { lichtscheu, schlammFrei, eis } = WEG_EIGENSCHAFTEN[weg];
     const preis = new Int32Array(SPALTEN * ZEILEN);
     for (let c = 0; c < preis.length; c++) {
       const g = this.gelaende[c]!;
@@ -206,7 +214,7 @@ export class Simulation {
         preis[c] = GESPERRT;
         continue;
       }
-      const boden = g === Gelaende.Schlamm ? (schlammFrei ? 1 : 2) : g === Gelaende.Seicht ? 3 : 1;
+      const boden = g === Gelaende.Schlamm ? (schlammFrei ? 1 : 2) : g === Gelaende.Seicht ? 3 : g === Gelaende.Eis ? eis : 1;
       preis[c] = boden + (licht ? licht[c]! * lichtscheu : 0);
     }
     return { breite: SPALTEN, hoehe: ZEILEN, preis };
@@ -220,7 +228,7 @@ export class Simulation {
     const dist = {} as Record<WegArt, Int32Array>;
     for (const w of WEG_ARTEN) {
       kosten[w] = this.kostenfeld(w, licht, gesperrt);
-      dist[w] = baueWegkarte(kosten[w], ZIEL);
+      dist[w] = baueWegkarte(kosten[w], this.ziel);
     }
     return { licht, kosten, dist };
   }
@@ -233,7 +241,7 @@ export class Simulation {
   /** Eingaenge, aus denen die naechste (oder laufende) Welle kommt. */
   aktiveStarts(): number[] {
     const nummer = this.phase === "bau" ? this.welle + 1 : this.welle;
-    return nummer >= ZWEITER_EINGANG_AB ? STARTS : [STARTS[0]!];
+    return nummer >= ZWEITER_EINGANG_AB ? this.starts : [this.starts[0]!];
   }
 
   /** Weg eines Typs von jedem aktiven Eingang zur Laterne. */
@@ -251,7 +259,7 @@ export class Simulation {
   // ------------------------------------------------------------- Bauen
 
   bauverbot(c: number, index: number): Bauverbot {
-    if (c < 0 || !bebaubar(this.gelaende[c]!) || c === ZIEL) return "gelaende";
+    if (c < 0 || !bebaubar(this.gelaende[c]!) || c === this.ziel) return "gelaende";
     if (this.turm[c]) return "besetzt";
     if (TUERME[index]!.art === "kommandant" && this.kommandant()) return "einmalig";
     if (this.gluehwuermchen < TUERME[index]!.kosten) return "geld";
@@ -262,8 +270,8 @@ export class Simulation {
 
   /** Bleibt mit einem Turm auf c fuer jeden Eingang und jeden Bodengegner ein Weg? */
   private wuerdeBlockieren(c: number): boolean {
-    const probe = baueWegkarte(this.kostenfeld("kurz", null, c), ZIEL);
-    for (const s of STARTS) if (probe[s] === UNERREICHBAR) return true;
+    const probe = baueWegkarte(this.kostenfeld("kurz", null, c), this.ziel);
+    for (const s of this.starts) if (probe[s] === UNERREICHBAR) return true;
     for (const g of this.gegner) {
       if (g.typ.fliegt) continue;
       const hier = feldVon(g.x, g.y);
@@ -420,7 +428,7 @@ export class Simulation {
 
   spawne(art: GegnerArt, eingang = 0): Gegner {
     const typ = GEGNER[art];
-    const start = STARTS[eingang] ?? STARTS[0]!;
+    const start = this.starts[eingang] ?? this.starts[0]!;
     const { x, y } = mitte(start);
     const leben = Math.round(typ.leben * lebenFaktor(Math.max(1, this.welle)));
     const g: Gegner = {
@@ -504,7 +512,7 @@ export class Simulation {
 
   private bewegen(dt: number): void {
     const lampions = this.aktiveLampions();
-    const ziel = mitte(ZIEL);
+    const ziel = mitte(this.ziel);
     for (const g of this.gegner) {
       g.vorherX = g.x;
       g.vorherY = g.y;
@@ -540,6 +548,7 @@ export class Simulation {
       const boden = hier >= 0 ? this.gelaende[hier]! : Gelaende.Wiese;
       if (boden === Gelaende.Schlamm && !g.typ.schlammFrei) faktor *= 0.7;
       if (boden === Gelaende.Seicht) faktor *= 0.6;
+      if (boden === Gelaende.Eis && g.typ.weg) faktor *= WEG_EIGENSCHAFTEN[g.typ.weg].eisTempo;
 
       let rest = g.typ.tempo * faktor * FELD * dt;
       const z0 = mitte(g.nach);
@@ -576,7 +585,7 @@ export class Simulation {
         g.x = z.x;
         g.y = z.y;
         rest -= weg;
-        if (g.nach === ZIEL) {
+        if (g.nach === this.ziel) {
           this.erreichtLaterne(g);
           break;
         }
@@ -654,7 +663,7 @@ export class Simulation {
     g.leben = 0;
     this.flammen -= g.typ.loescht;
     this.verlorenInWelle += g.typ.loescht;
-    const m = mitte(ZIEL);
+    const m = mitte(this.ziel);
     this.effekte.push({ art: "flamme", x: m.x, y: m.y, zeit: 0, dauer: 1.2, menge: g.typ.loescht });
     this.melde("flamme");
   }
@@ -665,7 +674,7 @@ export class Simulation {
   private zielSuchen(t: Turm, ausser?: ReadonlySet<Gegner>): Gegner | null {
     const m = mitte(t.zelle);
     const r = this.reichweite(t) * FELD;
-    const ziel = mitte(ZIEL);
+    const ziel = mitte(this.ziel);
     let bester: Gegner | null = null;
     let besterRest = Infinity;
     for (const g of this.gegner) {
