@@ -106,7 +106,53 @@ function teaser(game: GameEntry): HTMLElement {
     <span class="teaser-text"><b>${game.title}</b> · ${game.tagline}</span>
     <span class="teaser-when">${game.week} · ${game.dates}</span>
   `;
+  if (game.teaser) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "watch";
+    btn.innerHTML = `<span aria-hidden="true">▶</span> Teaser ansehen`;
+    btn.addEventListener("click", () => openTeaser(game));
+    el.querySelector(".teaser-text")!.after(btn);
+  }
   return el;
+}
+
+/** Spielt den Teaser eines kommenden Spiels in einem Dialog ueber dem Hub ab. */
+function openTeaser(game: GameEntry): void {
+  const src = `${import.meta.env.BASE_URL}teaser/${game.teaser}`;
+  const dialog = document.createElement("dialog");
+  dialog.className = "teaser-dialog";
+  dialog.style.setProperty("--accent", game.accent);
+  dialog.setAttribute("aria-label", `Teaser: ${game.title}`);
+  dialog.innerHTML = `
+    <div class="teaser-frame glass">
+      <video controls autoplay playsinline preload="auto" poster="${src}.jpg">
+        <source src="${src}.mp4" type="video/mp4" />
+      </video>
+      <div class="teaser-caption">
+        <span class="eyebrow">Teaser · ${game.week}</span>
+        <b>${game.title}</b>
+        <button type="button" class="teaser-close" aria-label="Schließen">✕</button>
+      </div>
+    </div>
+  `;
+
+  const video = dialog.querySelector("video")!;
+  dialog.querySelector(".teaser-close")!.addEventListener("click", () => dialog.close());
+  // Klick auf den abgedunkelten Rand schliesst ebenfalls.
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    video.pause();
+    dialog.remove();
+  });
+
+  document.body.append(dialog);
+  dialog.showModal();
+  void video.play().catch(() => {
+    /* Autoplay mit Ton blockiert: dann startet man eben selbst. */
+  });
 }
 
 /** Alle fertigen Spiele, neueste zuerst, zum Durchwischen. */
