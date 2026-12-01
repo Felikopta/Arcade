@@ -49,12 +49,12 @@ in der Tabelle `gesperrte_woerter`, die Obergrenze pro Spiel in
 Zeile bekommt und in `RANGLISTEN_SPIELE` eingetragen wird.
 
 EconomySim ist dabei, obwohl sein Net Worth im Browser leicht zu fälschen ist.
-Darum hat es in `spiel_grenzen` eine Sprungbremse: höchstens 10 Billionen
-Dollar, ein neuer Name startet bei höchstens einer Milliarde, danach wächst der
-erlaubte Wert um höchstens ×10 pro Stunde. Wer mehr einreicht, wird nicht
-abgelehnt, sondern gedeckelt und kann später nochmal eintragen. Das hält
-niemanden auf, der sich Mühe gibt, aber niemand landet in einer Sekunde auf
-Platz 1.
+Weil der Net Worth ohne Ende wächst, hat es keine echte Obergrenze, sondern
+eine Sprungbremse in `spiel_grenzen`: Ein neuer Name startet bei höchstens
+einer Milliarde Dollar, danach wächst der erlaubte Wert um höchstens ×10 pro
+Stunde. Wer mehr einreicht, wird nicht abgelehnt, sondern gedeckelt und kann
+später nochmal eintragen. Das hält niemanden auf, der sich Mühe gibt, aber
+niemand landet in einer Sekunde auf Platz 1.
 
 ## Die Spiele
 

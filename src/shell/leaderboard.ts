@@ -43,12 +43,17 @@ export const FEHLERTEXT: Record<string, string> = {
   netz: "Die Rangliste ist gerade nicht erreichbar.",
 };
 
-const kompakt = new Intl.NumberFormat("de-AT", { notation: "compact", maximumFractionDigits: 1 });
+/** Dieselben Kuerzel wie im Spiel selbst, damit "250 Qa $" hier auch so aussieht. */
+const KUERZEL = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
 
-/** Wie ein Wert in der Rangliste steht. EconomySim zaehlt Dollar, die schnell sehr gross werden. */
+/** Wie ein Wert in der Rangliste steht. EconomySim zaehlt Dollar, die sehr gross werden. */
 export function formatWert(gameId: string, wert: number): string {
   if (gameId === "marketsim") {
-    return `${wert >= 1_000_000 ? kompakt.format(wert) : wert.toLocaleString("de-AT")} $`;
+    if (wert < 1_000_000) return `${wert.toLocaleString("de-AT")} $`;
+    const stufe = Math.min(Math.floor(Math.log10(wert) / 3), KUERZEL.length - 1);
+    const zahl = wert / 10 ** (stufe * 3);
+    const text = zahl.toLocaleString("de-AT", { maximumFractionDigits: zahl < 100 ? 1 : 0 });
+    return `${text} ${KUERZEL[stufe]} $`;
   }
   return wert.toLocaleString("de-AT");
 }
