@@ -137,6 +137,10 @@ export class Simulation {
   readonly gelaende: Uint8Array;
   readonly ziel: number;
   readonly starts: number[];
+  /** grosse Oeffnung (Felder), leer bei festen Eingaengen */
+  readonly bereich: number[];
+  /** einfacher, reproduzierbarer Zufall fuer den Startpunkt in der Oeffnung */
+  private zufallsZustand = 12345;
   readonly turm: (Turm | null)[] = new Array(SPALTEN * ZEILEN).fill(null);
   netz!: Wegnetz;
 
@@ -176,6 +180,7 @@ export class Simulation {
     this.gelaende = karte.gelaende;
     this.ziel = karte.ziel;
     this.starts = karte.starts;
+    this.bereich = karte.bereich;
     this.aktualisiereWege();
   }
 
@@ -248,9 +253,23 @@ export class Simulation {
     return this.zweiterEingang && nummer >= ZWEITER_EINGANG_AB ? this.starts : [this.starts[0]!];
   }
 
+  /** Startfelder fuer die Wegvorschau: bei grosser Oeffnung oben, Mitte und unten */
+  vorschauStarts(): number[] {
+    const st = this.aktiveStarts();
+    const b = this.bereich;
+    if (b.length === 0) return st;
+    return [b[0]!, b[Math.floor(b.length / 2)]!, b[b.length - 1]!, ...st.slice(1)];
+  }
+
+  /** Zahl von 0 bis n-1, reproduzierbar */
+  private zufall(n: number): number {
+    this.zufallsZustand = (this.zufallsZustand * 1103515245 + 12345) & 0x7fffffff;
+    return this.zufallsZustand % n;
+  }
+
   /** Weg eines Typs von jedem aktiven Eingang zur Laterne. */
   pfade(netz: Wegnetz, weg: WegArt): number[][] {
-    return this.aktiveStarts().map((s) => wegVon(netz.kosten[weg], netz.dist[weg], s));
+    return this.vorschauStarts().map((s) => wegVon(netz.kosten[weg], netz.dist[weg], s));
   }
 
   /** Welche Gegnerarten kommen in der naechsten bzw. laufenden Welle? */
@@ -276,6 +295,7 @@ export class Simulation {
   private wuerdeBlockieren(c: number): boolean {
     const probe = baueWegkarte(this.kostenfeld("kurz", null, c), this.ziel);
     for (const s of this.starts) if (probe[s] === UNERREICHBAR) return true;
+    for (const s of this.bereich) if (probe[s] === UNERREICHBAR) return true;
     for (const g of this.gegner) {
       if (g.typ.fliegt) continue;
       const hier = feldVon(g.x, g.y);
@@ -432,7 +452,7 @@ export class Simulation {
 
   spawne(art: GegnerArt, eingang = 0): Gegner {
     const typ = GEGNER[art];
-    const start = this.starts[eingang] ?? this.starts[0]!;
+    const start = eingang === 0 && this.bereich.length > 0 ? this.bereich[this.zufall(this.bereich.length)]! : this.starts[eingang] ?? this.starts[0]!;
     const { x, y } = mitte(start);
     const leben = Math.round(typ.leben * lebenFaktor(Math.max(1, this.welle)));
     const g: Gegner = {

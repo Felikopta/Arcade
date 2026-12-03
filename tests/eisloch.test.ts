@@ -12,11 +12,11 @@ function eisFelder(weg: number[]): number {
 }
 
 describe("Karten", () => {
-  it("alle Karten bauen und haben Laterne, Nest und zwei Eingaenge", () => {
+  it("alle Karten bauen und haben Laterne, Nest und mindestens einen Eingang", () => {
     for (const id of KARTEN_REIHENFOLGE) {
       const k = karte(id);
       expect(k.ziel).toBeGreaterThanOrEqual(0);
-      expect(k.starts.length).toBe(2);
+      expect(k.starts.length).toBeGreaterThanOrEqual(k.breiterEingang ? 1 : 2);
       expect(k.props.some((p) => p.art === "nest")).toBe(true);
     }
   });
@@ -71,5 +71,46 @@ describe("Schwierigkeit", () => {
     normal.welle = 14;
     expect(leicht.aktiveStarts().length).toBe(1);
     expect(normal.aktiveStarts().length).toBe(2);
+  });
+});
+
+describe("Offene Wiese (breiter Eingang)", () => {
+  const WIESE = karte("wiese");
+
+  it("nutzt ein vorhandenes Theme und hat einen breiten Eingangsbereich", () => {
+    expect(WIESE.skin).toBe("wiese");
+    expect(WIESE.bereich.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("Gegner starten verteilt ueber den ganzen Bereich", () => {
+    const sim = new Simulation(WIESE);
+    const starts = new Set<number>();
+    for (let i = 0; i < 60; i++) starts.add(sim.spawne("wiesel").nach);
+    expect(starts.size).toBeGreaterThanOrEqual(5);
+    for (const s of starts) expect(WIESE.bereich).toContain(s);
+  });
+
+  it("von jedem Feld des Bereichs fuehrt ein Weg zur Laterne", () => {
+    const sim = new Simulation(WIESE);
+    for (const s of WIESE.bereich) {
+      const weg = wegVon(sim.netz.kosten.wiesel, sim.netz.dist.wiesel, s);
+      expect(weg.at(-1)).toBe(sim.ziel);
+    }
+  });
+
+  it("man kann keinen Teil des Bereichs zubauen", () => {
+    const sim = new Simulation(WIESE);
+    sim.gluehwuermchen = 1e6;
+    let blockiert = 0;
+    // Wand direkt vor dem Eingang: Spalte 1 komplett
+    for (let y = 0; y < 14; y++) {
+      const r = sim.baue(y * 24 + 1, 0);
+      if (r === "blockiert") blockiert++;
+    }
+    expect(blockiert).toBeGreaterThan(0);
+    for (const s of WIESE.bereich) {
+      const weg = wegVon(sim.netz.kosten.wiesel, sim.netz.dist.wiesel, s);
+      expect(weg.at(-1)).toBe(sim.ziel);
+    }
   });
 });

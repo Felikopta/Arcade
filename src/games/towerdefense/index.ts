@@ -623,7 +623,7 @@ export default class TowerDefense implements Game {
   private menueKnoepfe(): Array<{ x: number; y: number; w: number; h: number; aktion: () => void }> {
     const k: Array<{ x: number; y: number; w: number; h: number; aktion: () => void }> = [];
     KARTEN_REIHENFOLGE.forEach((id, i) => {
-      k.push({ x: MENUE_LINKS + 16, y: 200 + i * 128, w: MENUE_BREITE - 32, h: 116, aktion: () => (this.menueKarte = id) });
+      k.push({ x: MENUE_LINKS + 16, y: 192 + i * 112, w: MENUE_BREITE - 32, h: 102, aktion: () => (this.menueKarte = id) });
     });
     const rx = GESAMT_B - MENUE_LINKS - MENUE_BREITE;
     (["leicht", "normal"] as const).forEach((sw, i) => {
@@ -716,7 +716,7 @@ export default class TowerDefense implements Game {
     };
 
     // links: Karten
-    tafel(MENUE_LINKS, "Karte wählen", 340);
+    tafel(MENUE_LINKS, "Karte wählen", 412);
     KARTEN_REIHENFOLGE.forEach((id, i) => {
       const b = knoepfe[i]!;
       const def = KARTEN_DEFS[id];
@@ -727,19 +727,19 @@ export default class TowerDefense implements Game {
       if (vorschau) {
         ctx.save();
         ctx.beginPath();
-        ctx.roundRect(b.x + 12, b.y + 16, vw, vh, 6);
+        ctx.roundRect(b.x + 12, b.y + 9, vw, vh, 6);
         ctx.clip();
-        ctx.drawImage(vorschau, b.x + 12, b.y + 16, vw, vh);
+        ctx.drawImage(vorschau, b.x + 12, b.y + 9, vw, vh);
         ctx.restore();
       }
       ctx.textAlign = "left";
       ctx.fillStyle = TEXT;
       ctx.font = `600 19px ${SERIF}`;
-      ctx.fillText(def.name, b.x + vw + 26, b.y + 38);
+      ctx.fillText(def.name, b.x + vw + 26, b.y + 34);
       ctx.fillStyle = TEXT_BLASS;
       ctx.font = `13px ${SANS}`;
       const teile = def.untertitel.split(", ");
-      teile.forEach((t, z) => ctx.fillText(t, b.x + vw + 26, b.y + 64 + z * 18, b.w - vw - 36));
+      teile.forEach((t, z) => ctx.fillText(t, b.x + vw + 26, b.y + 58 + z * 18, b.w - vw - 36));
     });
 
     // rechts: Einstellungen und Tasten

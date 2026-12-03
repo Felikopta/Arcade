@@ -35,7 +35,7 @@ export interface Prop {
   zelle: number;
 }
 
-export type KartenId = "schilfbucht" | "eisloch";
+export type KartenId = "schilfbucht" | "eisloch" | "wiese";
 
 export interface KartenDef {
   id: KartenId;
@@ -59,10 +59,14 @@ export interface KartenDef {
   zweiterEingang: string;
   /** Text bei Sieg */
   sieg: string;
+  /** Breiter Eingang: alle w-Felder bilden eine grosse Oeffnung, jeder Gegner startet irgendwo darin */
+  breiterEingang?: boolean;
 }
 
 export interface Karte extends KartenDef {
   gelaende: Uint8Array;
+  /** Felder der grossen Oeffnung (leer, wenn die Karte feste Eingaenge hat) */
+  bereich: number[];
   props: Prop[];
   ziel: number;
   starts: number[];
@@ -134,8 +138,39 @@ const EISLOCH: KartenDef = {
   sieg: "Das Eisloch ist sicher!",
 };
 
-export const KARTEN_DEFS: Record<KartenId, KartenDef> = { schilfbucht: SCHILFBUCHT, eisloch: EISLOCH };
-export const KARTEN_REIHENFOLGE: readonly KartenId[] = ["schilfbucht", "eisloch"];
+const WIESE: KartenDef = {
+  id: "wiese",
+  name: "Offene Wiese",
+  untertitel: "Weites Ufer, sie kommen von überall",
+  skin: "wiese",
+  stimmung: "nacht",
+  plan: [
+    "########################",
+    "######.............#####",
+    "w.....................##",
+    "w.......f..............#",
+    "w......................#",
+    "w.............F........#",
+    "w...................L..#",
+    "w...S...............N..#",
+    "w......................#",
+    "w...........f..........#",
+    "w......................#",
+    "w....~~................#",
+    "####.~~~.........#######",
+    "########################",
+  ],
+  eingaenge: [[0, 7]],
+  laterne: { x: 20.5, y: 5.9 },
+  seeEnten: { x: 1170, y: 690, bahn: 60, anzahl: 0 },
+  auftrag: "Halte die offene Wiese!",
+  zweiterEingang: "",
+  sieg: "Die Wiese ist sicher!",
+  breiterEingang: true,
+};
+
+export const KARTEN_DEFS: Record<KartenId, KartenDef> = { schilfbucht: SCHILFBUCHT, eisloch: EISLOCH, wiese: WIESE };
+export const KARTEN_REIHENFOLGE: readonly KartenId[] = ["schilfbucht", "eisloch", "wiese"];
 
 export function zelleVon(x: number, y: number): number {
   return y * SPALTEN + x;
@@ -180,8 +215,10 @@ function baue(def: KartenDef): Karte {
   });
   if (ziel < 0) throw new Error(`Karte ${def.id}: keine Laterne (L)`);
   const starts = def.eingaenge.map(([x, y]) => zelleVon(x, y));
+  const bereich: number[] = [];
+  if (def.breiterEingang) for (let c = 0; c < gelaende.length; c++) if (gelaende[c] === Gelaende.Waldweg) bereich.push(c);
   for (const s of starts) if (gelaende[s] === Gelaende.Gesperrt) throw new Error(`Karte ${def.id}: Eingang ${s} gesperrt`);
-  return { ...def, gelaende, props, ziel, starts };
+  return { ...def, gelaende, props, ziel, starts, bereich };
 }
 
 const CACHE = new Map<KartenId, Karte>();
