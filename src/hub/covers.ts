@@ -196,30 +196,48 @@ const ART: Record<string, Art> = {
   },
 
   minesweeper(ctx, w, h, a) {
-    const n = 6;
-    const s = (Math.min(w, h) * 0.8) / n;
-    const ox = (w - s * n) / 2;
-    const oy = (h - s * n) / 2;
-    const rows = ["11  1F", "F1  11", "11    ", "  1221", "  1FF1", "  1221"];
-    const numberColor: Record<string, string> = { "1": "#9cc3ea", "2": "#9fd1b5" };
+    // Wabenwerk: Minesweeper auf Bienenwaben, flache Sechsecke in versetzten Spalten.
+    const cols = 7;
+    const rows = 5;
+    const r = Math.min(w / (cols * 1.5 + 0.5), h / ((rows + 0.5) * Math.sqrt(3))) * 0.98;
+    const hh = (Math.sqrt(3) / 2) * r;
+    const ox = (w - (cols * 1.5 + 0.5) * r) / 2 + r;
+    const oy = (h - (rows + 0.5) * 2 * hh) / 2 + hh;
+    // " " zu, "." offen leer, Ziffer offen, "F" Fahne
+    const grid = [" 1.1 F ", "F1.12 1", "11..1F1", ". 1.111", ". F1.. "];
+    const numberColor: Record<string, string> = { "1": "#8a5a12", "2": "#b0462f" };
+    const hex = (cx: number, cy: number, rr: number) => {
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const ang = (Math.PI / 3) * k;
+        ctx.lineTo(cx + rr * Math.cos(ang), cy + rr * Math.sin(ang));
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
     centered(ctx, () => {
-      ctx.font = `700 ${s * 0.5}px Inter, sans-serif`;
-      rows.forEach((row, y) => {
-        [...row].forEach((ch, x) => {
-          const open = ch !== "F" && (x + y) % 5 !== 4;
-          ctx.fillStyle = open ? "rgba(255,255,255,.07)" : shade(a, -0.1);
-          box(ctx, ox + x * s + 2, oy + y * s + 2, s - 4, s - 4, 4);
-          const cx = ox + x * s + s / 2;
-          const cy = oy + y * s + s / 2;
-          if (ch === "F") {
-            ctx.fillStyle = "#f1ece2";
-            ctx.fillText("⚑", cx, cy);
-          } else if (open && ch !== " ") {
-            ctx.fillStyle = numberColor[ch] ?? "#f1ece2";
-            ctx.fillText(ch, cx, cy);
+      ctx.font = `700 ${r * 0.8}px Inter, sans-serif`;
+      for (let x = 0; x < cols; x++) {
+        for (let y = 0; y < rows; y++) {
+          const ch = grid[y]?.[x] ?? " ";
+          const cx = ox + x * 1.5 * r;
+          const cy = oy + y * 2 * hh + (x % 2) * hh;
+          const closed = ch === " " || ch === "F";
+          ctx.fillStyle = closed ? a : "#f6e3b4";
+          hex(cx, cy, r * 0.9);
+          if (closed) {
+            ctx.fillStyle = shade(a, 0.22);
+            hex(cx - r * 0.06, cy - r * 0.08, r * 0.62);
           }
-        });
-      });
+          if (ch === "F") {
+            ctx.fillStyle = "#5a3410";
+            ctx.fillText("⚑", cx, cy);
+          } else if (ch !== " " && ch !== ".") {
+            ctx.fillStyle = numberColor[ch] ?? "#5a3410";
+            ctx.fillText(ch, cx, cy + r * 0.04);
+          }
+        }
+      }
     });
   },
 
