@@ -34,6 +34,12 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "tetris.t-spin", game: "tetris", title: "Drehwurm", hint: "Mit einem T-Spin Reihen abgeräumt" },
   { id: "tetris.level-10", game: "tetris", title: "Überschall", hint: "In Tetris Level 10 erreicht" },
   { id: "tetris.perfect-clear", game: "tetris", title: "Tabula rasa", hint: "Das ganze Tetris-Feld leer geräumt", secret: true },
+
+  { id: "towerdefense.first-wave", game: "towerdefense", title: "Erste Nacht", hint: "In OpenTowerDefense die erste Welle überstanden" },
+  { id: "towerdefense.boss", game: "towerdefense", title: "Der Nebel lichtet sich", hint: "Den Nebel-Wächter besiegt" },
+  { id: "towerdefense.win", game: "towerdefense", title: "Das Ufer ist sicher", hint: "Alle 20 Wellen in OpenTowerDefense geschafft" },
+  { id: "towerdefense.big-quak", game: "towerdefense", title: "Großer Quak", hint: "Mit einem Quak zehn Gegner erstarren lassen" },
+  { id: "towerdefense.flawless", game: "towerdefense", title: "Kein Flackern", hint: "OpenTowerDefense gewonnen, ohne eine Flamme zu verlieren", secret: true },
 ];
 
 interface AchievementState {
