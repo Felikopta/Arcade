@@ -1,5 +1,5 @@
 /**
- * Ton fuer Laternenufer, komplett per Web Audio erzeugt (keine Dateien).
+ * Ton fuer OpenTowerDefense, komplett per Web Audio erzeugt (keine Dateien).
  *
  * Grundton: leises Seeplaetschern (gefiltertes Rauschen, langsam schwankend).
  * Dazu kurze Klaenge fuer Schuss, Treffer, Quaken und einen tiefen Ton, wenn

@@ -1,4 +1,4 @@
-/** Spezifikation der Kernregeln von Laternenufer: Licht, Wege, Bauen, Enten-Lichter. */
+/** Spezifikation der Kernregeln von OpenTowerDefense: Licht, Wege, Bauen, Enten-Lichter. */
 
 import { describe, expect, it } from "vitest";
 import { berechneLicht, helligkeit } from "../src/games/towerdefense/licht";

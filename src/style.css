@@ -251,6 +251,12 @@ canvas.cover {
   font-size: clamp(2rem, 4.5vw, 3rem);
   line-height: 1;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* lange Namen wie "OpenTowerDefense" passen sonst nicht in die Spalte */
+.spot-title--lang {
+  font-size: clamp(1.6rem, 3.2vw, 2.4rem);
 }
 
 .spot-tagline {

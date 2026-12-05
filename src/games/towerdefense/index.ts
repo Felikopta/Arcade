@@ -1,5 +1,5 @@
 /**
- * Laternenufer - Tower Defense auf der Game-Shell.
+ * OpenTowerDefense - Tower Defense auf der Game-Shell.
  *
  * Diese Datei kuemmert sich um Eingabe und Zeichnen. Die Spiellogik steckt in
  * simulation.ts und laeuft dort auch ohne Browser.
@@ -685,7 +685,7 @@ export default class TowerDefense implements Game {
     ctx.font = `700 46px ${SERIF}`;
     ctx.shadowColor = "rgba(0,0,0,0.6)";
     ctx.shadowBlur = 12;
-    ctx.fillText("Laternenufer", GESAMT_B / 2, 58);
+    ctx.fillText("OpenTowerDefense", GESAMT_B / 2, 58);
     ctx.shadowBlur = 0;
 
     const zeiger = this.zeiger();

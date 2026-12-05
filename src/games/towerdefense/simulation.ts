@@ -1,5 +1,5 @@
 /**
- * Die Spiellogik von Laternenufer, ohne Canvas, DOM und Eingabe.
+ * Die Spiellogik von OpenTowerDefense, ohne Canvas, DOM und Eingabe.
  *
  * index.ts liest Klicks und Tasten, ruft die Methoden hier auf und zeichnet den
  * Zustand. Weil hier nichts vom Browser abhaengt, laesst sich eine ganze Partie

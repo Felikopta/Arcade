@@ -83,7 +83,7 @@ function spotlight(game: GameEntry): HTMLElement {
   body.className = "spot-body";
   body.innerHTML = `
     <span class="eyebrow">Neu · ${game.week} · ${game.dates}</span>
-    <h2 class="spot-title">${game.title}</h2>
+    <h2 class="spot-title${game.title.length > 12 ? " spot-title--lang" : ""}">${game.title}</h2>
     <p class="spot-tagline">${game.tagline}</p>
     <div class="spot-meta">
       <span>Dein Rekord <b class="num">${score > 0 ? zahl(score) : "noch keiner"}</b></span>

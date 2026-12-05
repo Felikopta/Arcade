@@ -91,7 +91,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "towerdefense",
-    title: "Laternenufer",
+    title: "OpenTowerDefense",
     week: "KW49",
     dates: "30. Nov–6. Dez",
     status: "ready",
