@@ -102,15 +102,17 @@ export const GAMES: GameEntry[] = [
     teaser: "towerdefense",
   },
   {
+    // id bleibt "minesweeper" - daran haengen spaeter Highscore und Erfolge.
     id: "minesweeper",
-    title: "Minesweeper",
+    title: "Wabenwerk",
     week: "KW50",
     dates: "7.–13. Dez",
-    status: "soon",
+    status: "next",
     kind: "ts",
-    tagline: "Jedes Feld ist lösbar. Raten ist nie nötig, das garantiert der Generator.",
-    tech: "Constraint-Solver, Seed-Zufall",
-    accent: "#c75f55",
+    tagline: "Minesweeper auf Bienenwaben: sechs Nachbarn statt acht, und Raten ist nie nötig.",
+    tech: "Hex-Gitter, Constraint-Solver, Seed-Zufall",
+    accent: "#e9a23b",
+    teaser: "wabenwerk",
   },
   {
     id: "verlet",

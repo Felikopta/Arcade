@@ -17,6 +17,13 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: "2026-12-05",
+    tag: "Werkstatt",
+    title: "OpenTowerDefense bekommt noch ein Update",
+    text: "Die Enten am Laternenufer sind bald spielbar, und danach kommt noch ein größeres Update mit mehr Inhalt.",
+    game: "towerdefense",
+  },
+  {
     date: "2026-11-29",
     tag: "Rangliste",
     title: "Die weltweite Rangliste ist da",

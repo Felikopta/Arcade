@@ -102,7 +102,7 @@ function teaser(game: GameEntry): HTMLElement {
   el.className = "teaser glass";
   el.style.setProperty("--accent", game.accent);
   el.innerHTML = `
-    <span class="pill">${game.status === "next" ? "diese Woche" : "als Nächstes"}</span>
+    <span class="pill">als Nächstes</span>
     <span class="teaser-text"><b>${game.title}</b> · ${game.tagline}</span>
     <span class="teaser-when">${game.week} · ${game.dates}</span>
   `;
