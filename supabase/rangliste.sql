@@ -70,15 +70,87 @@ on conflict (game) do update
       sprung_faktor = excluded.sprung_faktor,
       pause_sekunden = excluded.pause_sekunden;
 
--- Woerter, die in keinem Namen vorkommen duerfen (Teilwort-Vergleich, Kleinbuchstaben).
--- Im Dashboard unter "Table Editor" beliebig ergaenzen.
+-- Gesperrte Woerter. ganz = false: darf nirgends im Namen stecken ("xFickx").
+-- ganz = true: nur der ganze Name ist gesperrt ("Arsch" ja, "Barsch" nein).
+-- Verglichen wird mit name_formen() unten, also auch Leetspeak ("F1ck"), Umlaute als
+-- ae/oe/ue/ss, Unterstriche weg und doppelte Buchstaben zusammengezogen ("Fiiick").
+-- Neue Woerter im Dashboard unter "Table Editor" ergaenzen: klein schreiben, ae statt ae-Umlaut.
+-- Dieselbe Liste steht in src/shell/namen.ts (ein Test prueft, dass sie hier auch steht).
 create table if not exists public.gesperrte_woerter (
   wort text primary key
 );
+alter table public.gesperrte_woerter add column if not exists ganz boolean not null default false;
 
-insert into public.gesperrte_woerter (wort) values
-  ('admin'), ('hitler'), ('nazi'), ('fick'), ('fuck'), ('hure'), ('nigg'), ('schwuchtel'), ('wichser')
-on conflict (wort) do nothing;
+-- "nigg" hiess zusammengezogen "nig" und traf damit "Knight". Steht jetzt ausgeschrieben drin.
+delete from public.gesperrte_woerter where wort = 'nigg';
+
+insert into public.gesperrte_woerter (wort, ganz) values
+  ('fick', false), ('fotze', false), ('hure', false), ('wichs', false), ('wixer', false),
+  ('schlampe', false), ('schwuchtel', false), ('spast', false), ('missgeburt', false),
+  ('arschloch', false), ('arschgeige', false), ('arschkriech', false), ('kacke', false),
+  ('scheiss', false), ('pisser', false), ('nutte', false), ('pimmel', false), ('titten', false),
+  ('muschi', false), ('vergewalt', false), ('kinderporn', false), ('paedo', false),
+  ('porno', false), ('behindert', false), ('bastard', false), ('drecksau', false),
+  ('dreckssau', false), ('votze', false), ('wixx', false), ('hurens', false), ('nazi', false),
+  ('hitler', false), ('siegheil', false), ('heilhitler', false), ('holocaust', false),
+  ('auschwitz', false), ('nsdap', false), ('judensau', false), ('kanake', false),
+  ('kanacke', false), ('zigeuner', false), ('neger', false), ('nigger', false), ('nigga', false),
+  ('kuklux', false), ('fuck', false), ('phuck', false), ('shit', false), ('bitch', false),
+  ('biatch', false), ('cunt', false), ('whore', false), ('slut', false), ('faggot', false),
+  ('retard', false), ('pussy', false), ('penis', false), ('vagina', false), ('dildo', false),
+  ('wanker', false), ('twat', false), ('asshole', false), ('dickhead', false), ('jizz', false),
+  ('motherf', false), ('killyourself', false), ('sexy', false), ('porn', false), ('boobs', false),
+  ('cocksuck', false), ('admin', false), ('moderator', false),
+  ('arsch', true), ('mongo', true), ('spasti', true), ('schwanz', true), ('sau', true),
+  ('opfer', true), ('fuehrer', true), ('kz', true), ('ss', true), ('hh', true), ('kkk', true),
+  ('ass', true), ('anal', true), ('anus', true), ('sex', true), ('tits', true), ('cum', true),
+  ('dick', true), ('cock', true), ('wank', true), ('fag', true), ('rape', true), ('rapist', true),
+  ('kys', true), ('nig', true), ('mod', true), ('support', true), ('system', true),
+  ('official', true), ('offiziell', true), ('root', true), ('owner', true), ('team', true)
+on conflict (wort) do update set ganz = excluded.ganz;
+
+-- Die Schreibweisen eines Namens, gegen die die Sperrliste geprueft wird.
+-- Muss zu nameFormen() in src/shell/namen.ts passen.
+create or replace function public.name_formen(p text) returns text[]
+language sql
+immutable
+as $f$
+  with s as (
+    select replace(replace(replace(replace(lower(coalesce(p, '')), 'ä', 'ae'), 'ö', 'oe'), 'ü', 'ue'), 'ß', 'ss') as s
+  ), v as (
+    -- 0 o, 1 i bzw. l, 3 e, 4 a, 5 s, 7 t, 8 b, 9 g; 2, 6 und _ fallen weg.
+    select translate(s, '0134578926_', 'oieastbg') as i,
+           translate(s, '0134578926_', 'oleastbg') as l
+    from s
+  )
+  select array[i, l,
+               regexp_replace(i, '(.)\1+', '\1', 'g'),
+               regexp_replace(l, '(.)\1+', '\1', 'g')]
+  from v;
+$f$;
+
+-- true, wenn der Name ein gesperrtes Wort enthaelt bzw. ist. Wie nameGesperrt() im Browser.
+create or replace function public.name_gesperrt(p text) returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $f$
+  select exists (
+    select 1
+    from gesperrte_woerter g,
+         lateral unnest(array[g.wort, regexp_replace(g.wort, '(.)\1+', '\1', 'g')]) as z(wort),
+         lateral unnest(
+           case when g.ganz
+             then name_formen(p) || name_formen(regexp_replace(p, '[0-9_]+$', ''))
+             else name_formen(p)
+           end
+         ) as f(form)
+    where case when g.ganz then f.form = z.wort else position(z.wort in f.form) > 0 end
+  );
+$f$;
+
+revoke all on function public.name_gesperrt(text) from public, anon, authenticated;
 
 -- ------------------------------------------------------------ Zugriffsregeln
 
@@ -144,7 +216,7 @@ begin
   if v_name !~ '^[A-Za-z0-9_ÄÖÜäöüß]{3,16}$' then
     return json_build_object('ok', false, 'fehler', 'name');
   end if;
-  if exists (select 1 from gesperrte_woerter where position(wort in v_key) > 0) then
+  if name_gesperrt(v_name) then
     return json_build_object('ok', false, 'fehler', 'name_gesperrt');
   end if;
 
@@ -207,6 +279,11 @@ $$;
 
 revoke all on function public.submit_score(text, text, text, numeric) from public;
 grant execute on function public.submit_score(text, text, text, numeric) to anon, authenticated;
+
+-- Welche schon eingetragenen Namen fallen jetzt unter die Sperrliste? Zum Nachsehen
+-- einzeln markieren und ausfuehren; loeschen geht dann mit
+--   delete from public.spieler where name_key = '<name in klein>';  (nimmt die Eintraege mit)
+-- select name from public.spieler where name_gesperrt(name) order by name;
 
 -- Supabase soll die geaenderte Funktion sofort kennen.
 notify pgrst, 'reload schema';
