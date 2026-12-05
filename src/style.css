@@ -864,6 +864,37 @@ canvas.cover {
   width: min(100%, 12rem);
 }
 
+.rl-namenfeld {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.rl-namenfeld[hidden] {
+  display: none;
+}
+
+.rangliste .rl-wuerfel {
+  padding: 0.3rem 0.55rem;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.rangliste .rl-wuerfel.is-rollt {
+  animation: rl-rollen 0.45s ease-out;
+}
+
+@keyframes rl-rollen {
+  from { transform: rotate(-200deg) scale(0.8); }
+  to { transform: rotate(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rangliste .rl-wuerfel.is-rollt {
+    animation: none;
+  }
+}
+
 .rl-meldung {
   color: var(--ink-faint);
 }

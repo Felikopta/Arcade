@@ -16,6 +16,7 @@ import {
   nameGueltig,
   type Eintrag,
 } from "../shell/leaderboard";
+import { nameGesperrt, zufallsname } from "../shell/namen";
 
 const speicher = identitaetsSpeicher();
 
@@ -52,7 +53,10 @@ export function ranglistePanel(): HTMLElement {
     <ol class="rl-liste" aria-live="polite"><li class="rl-leer">Lädt, sobald du hier bist …</li></ol>
     <form class="rl-form">
       <span class="rl-mein"></span>
-      <input class="rl-name" name="name" maxlength="16" autocomplete="nickname" placeholder="Dein Name" aria-label="Dein Name" />
+      <span class="rl-namenfeld">
+        <input class="rl-name" name="name" maxlength="16" autocomplete="nickname" placeholder="Dein Name" aria-label="Dein Name" />
+        <button type="button" class="rl-wuerfel" title="Zufälliger Name" aria-label="Zufälligen Namen würfeln">🎲</button>
+      </span>
       <button type="submit" class="rl-senden">Eintragen</button>
       <span class="rl-meldung" role="status"></span>
     </form>
@@ -62,6 +66,8 @@ export function ranglistePanel(): HTMLElement {
   const form = el.querySelector<HTMLFormElement>(".rl-form")!;
   const mein = el.querySelector<HTMLElement>(".rl-mein")!;
   const nameFeld = el.querySelector<HTMLInputElement>(".rl-name")!;
+  const namenBox = el.querySelector<HTMLElement>(".rl-namenfeld")!;
+  const wuerfel = el.querySelector<HTMLButtonElement>(".rl-wuerfel")!;
   const senden = el.querySelector<HTMLButtonElement>(".rl-senden")!;
   const meldung = el.querySelector<HTMLElement>(".rl-meldung")!;
 
@@ -88,7 +94,7 @@ export function ranglistePanel(): HTMLElement {
   function zeigeFormular() {
     const ich = speicher.load();
     const best = bestwert(spiel);
-    nameFeld.hidden = ich.name !== "";
+    namenBox.hidden = ich.name !== "";
     if (best <= 0) {
       mein.textContent = "Spiel erst eine Runde, dann kannst du deinen Bestwert eintragen.";
       senden.disabled = true;
@@ -136,12 +142,28 @@ export function ranglistePanel(): HTMLElement {
     void lade();
   }
 
+  wuerfel.addEventListener("click", () => {
+    let name = zufallsname();
+    // Nicht zweimal hintereinander denselben.
+    if (name === nameFeld.value) name = zufallsname();
+    nameFeld.value = name;
+    meldung.textContent = "";
+    wuerfel.classList.remove("is-rollt");
+    void wuerfel.offsetWidth; // Animation neu starten
+    wuerfel.classList.add("is-rollt");
+  });
+
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const ich = meineIdentitaet(speicher);
     const name = ich.name || nameFeld.value.trim();
     if (!nameGueltig(name)) {
       meldung.textContent = FEHLERTEXT.name ?? "";
+      nameFeld.focus();
+      return;
+    }
+    if (nameGesperrt(name)) {
+      meldung.textContent = FEHLERTEXT.name_gesperrt ?? "";
       nameFeld.focus();
       return;
     }
