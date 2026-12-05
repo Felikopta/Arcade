@@ -20,7 +20,41 @@ zeichnet.
 
 Die Seite ist statisch und kommt ohne Server und ohne Datenbank aus. Sie setzt
 keine Cookies, lädt nichts von fremden Servern und zeichnet nichts auf.
-Spielstände und Highscores bleiben im Browser.
+Spielstände und Highscores bleiben im Browser. Einzige Ausnahme ist die
+freiwillige Rangliste: Wer will, trägt seinen Bestwert unter einem Namen ein.
+
+## Rangliste einrichten
+
+Die weltweite Rangliste läuft über ein kostenloses
+[Supabase](https://supabase.com)-Projekt. Solange keines eingetragen ist,
+taucht sie auf der Seite gar nicht auf.
+
+1. Supabase-Account anlegen, neues Projekt erstellen (Region Frankfurt).
+2. Im Dashboard unter *SQL Editor* den Inhalt von
+   [`supabase/rangliste.sql`](supabase/rangliste.sql) einfügen und ausführen.
+3. Unter *Project Settings → API Keys* die Projekt-URL und den öffentlichen
+   Schlüssel (publishable bzw. anon key) kopieren und in
+   [`src/shell/leaderboard.ts`](src/shell/leaderboard.ts) bei `RANGLISTE_URL`
+   und `RANGLISTE_KEY` eintragen. Beide dürfen öffentlich sein, den geheimen
+   Schlüssel (secret bzw. service_role) **nie** eintragen.
+4. Damit das Gratis-Projekt nicht nach einer Woche ohne Besucher pausiert: im
+   Repo unter *Settings → Secrets and variables → Actions → Variables* die
+   Variablen `RANGLISTE_URL` und `RANGLISTE_KEY` mit denselben Werten anlegen.
+   Die Action „Rangliste wach halten" fragt dann einmal am Tag die Liste ab.
+
+Schummler und unpassende Namen löscht man im *Table Editor* (Tabelle
+`spieler`, die Einträge in `scores` verschwinden mit). Gesperrte Wörter stehen
+in der Tabelle `gesperrte_woerter`, die Obergrenze pro Spiel in
+`spiel_grenzen`. Ein neues Spiel bekommt eine Rangliste, indem es dort eine
+Zeile bekommt und in `RANGLISTEN_SPIELE` eingetragen wird.
+
+EconomySim ist dabei, obwohl sein Net Worth im Browser leicht zu fälschen ist.
+Weil der Net Worth ohne Ende wächst, hat es keine echte Obergrenze, sondern
+eine Sprungbremse in `spiel_grenzen`: Ein neuer Name startet bei höchstens
+einer Milliarde Dollar, danach wächst der erlaubte Wert um höchstens ×10 pro
+Stunde. Wer mehr einreicht, wird nicht abgelehnt, sondern gedeckelt und kann
+später nochmal eintragen. Das hält niemanden auf, der sich Mühe gibt, aber
+niemand landet in einer Sekunde auf Platz 1.
 
 ## Die Spiele
 

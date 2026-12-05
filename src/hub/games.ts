@@ -33,6 +33,8 @@ export interface GameEntry {
    * die Zahl, die auf der Karte als Highscore steht.
    */
   readScore?: () => number;
+  /** Teaservideo unter public/teaser/ (ohne Endung, .mp4 und .jpg als Standbild). */
+  teaser?: string;
 }
 
 export const GAMES: GameEntry[] = [
@@ -97,6 +99,7 @@ export const GAMES: GameEntry[] = [
     tagline: "Enten verteidigen die Laterne am Steg – und ihr Licht lenkt, welchen Weg die Gegner nehmen.",
     tech: "Dijkstra mit Lichtkosten, eine Wegkarte pro Gegnertyp",
     accent: "#4e8f6d",
+    teaser: "towerdefense",
   },
   {
     id: "minesweeper",

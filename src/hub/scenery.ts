@@ -51,7 +51,21 @@ interface Duck {
   timer: number;
   female: boolean;
   wake: number;
+  /** Sekunden im aktuellen Modus und wie lange er dauern soll. */
+  age: number;
+  length: number;
+  /** Nach dem Auftauchen schuettelt die Ente kurz den Kopf. */
+  shake: number;
 }
+
+/** Weicher Ein- und Ausstieg zwischen a und b. */
+function smooth(a: number, b: number, t: number) {
+  const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return x * x * (3 - 2 * x);
+}
+
+/** Lokale Hoehe der Wasserlinie an der Ente (Koordinaten vor dem Skalieren). */
+const DUCK_WATERLINE = 4;
 
 /** Kleiner, schneller Zufall mit festem Samen: die Berge sehen immer gleich aus. */
 function mulberry32(seed: number) {
@@ -134,8 +148,7 @@ export class LakeScene implements Game {
     for (const duck of this.ducks) {
       const size = 26 * duck.scale;
       if (Math.abs(e.clientX - duck.x) < size && Math.abs(e.clientY - duck.y) < size) {
-        duck.mode = "dabble";
-        duck.timer = 1.6;
+        if (duck.mode !== "dabble") this.setMode(duck, "dabble", 2.2);
         this.onDuckPoke?.();
         return;
       }
@@ -199,7 +212,18 @@ export class LakeScene implements Game {
       timer: 2 + rand() * 6,
       female: i % 2 === 1,
       wake: 0,
+      age: 0,
+      length: 0,
+      shake: 0,
     }));
+  }
+
+  private setMode(duck: Duck, mode: DuckMode, seconds: number) {
+    if (duck.mode === "dabble" && mode !== "dabble") duck.shake = 1;
+    duck.mode = mode;
+    duck.timer = seconds;
+    duck.age = 0;
+    duck.length = seconds;
   }
 
   /** Himmel, Sonne, Bergketten, Spiegelung, Schilf - alles einmalig. */
@@ -417,15 +441,16 @@ export class LakeScene implements Game {
     for (const duck of this.ducks) {
       duck.bob += dt * 1.6;
       duck.timer -= dt;
+      duck.age += dt;
+      duck.shake = Math.max(0, duck.shake - dt * 2.2);
 
       if (duck.timer <= 0) {
         // Enten gruendeln, putzen sich, und schwimmen dann weiter.
         if (duck.mode === "paddle") {
-          duck.mode = Math.random() > 0.45 ? "dabble" : "preen";
-          duck.timer = 1.2 + Math.random() * 1.6;
+          const dabble = Math.random() > 0.45;
+          this.setMode(duck, dabble ? "dabble" : "preen", dabble ? 2 + Math.random() * 1.4 : 1.2 + Math.random() * 1.6);
         } else {
-          duck.mode = "paddle";
-          duck.timer = 3 + Math.random() * 7;
+          this.setMode(duck, "paddle", 3 + Math.random() * 7);
           if (Math.random() > 0.6) duck.dir = duck.dir === 1 ? -1 : 1;
         }
       }
@@ -587,7 +612,6 @@ export class LakeScene implements Game {
     const x = duck.x;
     const y = duck.y + bob;
 
-    const dabble = duck.mode === "dabble" ? 1 : 0;
     const preen = duck.mode === "preen" ? Math.sin(duck.bob * 3) * 0.5 + 0.5 : 0;
 
     ctx.save();
@@ -613,31 +637,134 @@ export class LakeScene implements Game {
       ctx.restore();
     }
 
+    if (duck.mode === "dabble") {
+      this.drawDabble(ctx, duck);
+      ctx.restore();
+      return;
+    }
+
     // Schatten auf dem Wasser
     ctx.fillStyle = "rgba(9, 16, 28, 0.35)";
     ctx.beginPath();
     ctx.ellipse(0, 6, 15, 3.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Kurz nach dem Auftauchen: Kopf schuetteln, die letzten Ringe laufen aus.
+    if (duck.shake > 0) {
+      this.drawRipple(ctx, 0.5 + (1 - duck.shake) / 2.2, 6);
+    }
+    const shake = duck.shake > 0 ? Math.sin(duck.shake * 38) * duck.shake * 1.6 : 0;
+
+    this.drawDuckBody(ctx, duck, preen, shake);
+    ctx.restore();
+  }
+
+  /**
+   * Gruendeln: die Ente kippt nach vorn, der Kopf verschwindet im Wasser,
+   * Buerzel und strampelnde Fuesse ragen heraus. Alles aus einer
+   * Fortschrittszahl berechnet - keine Partikellisten, keine Bilder.
+   */
+  private drawDabble(ctx: CanvasRenderingContext2D, duck: Duck) {
+    const length = Math.max(1, duck.length);
+    const t = Math.min(1, duck.age / length);
+    const tipIn = 0.45 / length; // die Kippbewegung dauert immer etwa gleich lang
+    const tipOut = 1 - 0.5 / length;
+
+    // 0 = schwimmt normal, 1 = kopfueber
+    const down = this.reduced ? 1 : smooth(0, tipIn, t) * (1 - smooth(tipOut, 1, t));
+    const hold = smooth(tipIn, tipIn * 1.6, t) * (1 - smooth(tipOut - 0.08, tipOut, t));
+    const wiggle = this.reduced ? 0 : Math.sin(duck.age * 9) * 0.06 * hold;
+    const angle = down * 1.2 + wiggle;
+    const sink = down * 6; // tief genug, dass der Kopf ganz verschwindet
+
+    // Ringe beim Eintauchen und beim Auftauchen
+    this.drawRipple(ctx, duck.age - 0.2, 6);
+    this.drawRipple(ctx, duck.age - (tipOut * length - 0.05), 6);
+
+    // Schatten wird kleiner, wenn weniger Ente auf dem Wasser liegt
+    ctx.fillStyle = "rgba(9, 16, 28, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(-2 * down, 6, 15 - down * 5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Alles unterhalb der Wasserlinie wegschneiden. Beim Schwimmen liegt der
+    // Bauch rund auf dem Wasser, darum wandert die Schnittkante erst mit.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-60, -80, 120, 80 + DUCK_WATERLINE + (1 - down) * 6);
+    ctx.clip();
+
+    ctx.translate(4, 2 + sink);
+    ctx.rotate(angle);
+    ctx.translate(-4, -2);
+
+    this.drawDuckBody(ctx, duck, 0, 0);
+
+    if (hold > 0.01) {
+      ctx.globalAlpha = hold;
+      // Strampelnde Fuesse halten die Ente unten
+      ctx.fillStyle = "#e0a33c";
+      for (const [i, phase] of [0, Math.PI].entries()) {
+        const kick = this.reduced ? 0 : Math.sin(duck.age * 11 + phase) * 0.5;
+        ctx.save();
+        ctx.translate(-4 + i * 3, 7);
+        ctx.rotate(0.9 + kick);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-2, 5);
+        ctx.lineTo(2, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    // Feine helle Linie, wo die Ente das Wasser schneidet
+    if (down > 0.05) {
+      ctx.strokeStyle = `rgba(222, 236, 250, ${0.35 * down})`;
+      ctx.lineWidth = 1;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-9, DUCK_WATERLINE);
+      ctx.lineTo(13, DUCK_WATERLINE);
+      ctx.stroke();
+    }
+
+    // Ein paar Tropfen fliegen beim Auftauchen
+    const splash = duck.age - tipOut * length;
+    if (!this.reduced && splash > 0 && splash < 0.5) {
+      ctx.fillStyle = `rgba(222, 236, 250, ${0.8 * (1 - splash / 0.5)})`;
+      for (let i = 0; i < 5; i++) {
+        const vx = (i - 2) * 11 + 6;
+        const vy = 30 + (i % 2) * 10;
+        const dx = 8 + vx * splash;
+        const dy = DUCK_WATERLINE - 4 - vy * splash + 120 * splash * splash;
+        if (dy > DUCK_WATERLINE) continue;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  /** Ein flacher Wellenring, der sich ausbreitet und verblasst. */
+  private drawRipple(ctx: CanvasRenderingContext2D, age: number, cx: number) {
+    const life = 1.3;
+    if (age <= 0 || age >= life || this.reduced) return;
+    const r = 9 + age * 22;
+    ctx.strokeStyle = `rgba(222, 236, 250, ${0.24 * (1 - age / life)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(cx - 6, DUCK_WATERLINE + 1, r * 1.3, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  /** Koerper, Fluegel, Schwanz, Hals und Kopf - im Ursprung der Ente. */
+  private drawDuckBody(ctx: CanvasRenderingContext2D, duck: Duck, preen: number, shake: number) {
     const bodyColor = duck.female ? "#7c5a3c" : "#6a5f52";
     const headColor = duck.female ? "#8d6a46" : "#1f6b4a";
-
-    if (dabble) {
-      // Kopf unter Wasser, Schwanz in die Luft.
-      ctx.fillStyle = bodyColor;
-      ctx.beginPath();
-      ctx.ellipse(0, 1, 13, 9, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#efe4d4";
-      ctx.beginPath();
-      ctx.moveTo(6, -6);
-      ctx.lineTo(17, -17);
-      ctx.lineTo(13, -3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-      return;
-    }
 
     // Koerper
     ctx.fillStyle = bodyColor;
@@ -661,7 +788,7 @@ export class LakeScene implements Game {
     ctx.fill();
 
     // Hals + Kopf (beim Putzen dreht sich der Kopf nach hinten)
-    const headX = 9 - preen * 13;
+    const headX = 9 - preen * 13 + shake;
     const headY = -9 + preen * 7;
 
     ctx.strokeStyle = headColor;
@@ -700,7 +827,5 @@ export class LakeScene implements Game {
     ctx.beginPath();
     ctx.arc(headX + 1.8, headY - 1.2, 0.9, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.restore();
   }
 }

@@ -17,7 +17,7 @@ export interface RouterTargets {
 }
 
 /** Hashes, die zu einem Abschnitt der Startseite gehoeren, nicht zu einem Spiel. */
-const ANCHORS = new Set(["spiele", "erfolge"]);
+const ANCHORS = new Set(["spiele", "erfolge", "rangliste"]);
 
 let running: Running | null = null;
 let showing: "hub" | "stage" | null = null;
