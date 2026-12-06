@@ -64,7 +64,7 @@ niemand landet in einer Sekunde auf Platz 1.
 | Breakout | Kreis-Rechteck-Kollision | spielbar |
 | EconomySim | Unity 6 im Browser, Offline-Einkommen, Spielstand in IndexedDB | spielbar |
 | Tetris | SRS, 7-Bag, Lock-Delay | spielbar |
-| Tower Defense | Flow-Field per Breitensuche | geplant |
+| OpenTowerDefense (Tower Defense) | Dijkstra mit Lichtkosten, eine Wegkarte pro Gegnertyp | spielbar |
 | Minesweeper | Constraint-Solver, immer lösbar ohne Raten | geplant |
 | Verlet-Puzzle | Verlet-Integration, Seile und Tücher | geplant |
 | Raycaster | DDA und Projektion, 3D ohne 3D-Engine | geplant |
