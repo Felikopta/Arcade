@@ -241,6 +241,51 @@ const ART: Record<string, Art> = {
     });
   },
 
+  sudoku(ctx, w, h, a) {
+    // Steingarten: 9x9 auf geharktem Kies, vorgegebene Ziffern als flache Steine.
+    const size = Math.min(w, h) * 0.78;
+    const ox = (w - size) / 2;
+    const oy = (h - size) / 2;
+    const c = size / 9;
+    ctx.strokeStyle = shade(a, 0.45);
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 27; i++) {
+      ctx.beginPath();
+      ctx.moveTo(ox, oy + (size * i) / 27);
+      ctx.lineTo(ox + size, oy + (size * i) / 27);
+      ctx.stroke();
+    }
+    for (let i = 0; i <= 9; i++) {
+      ctx.strokeStyle = i % 3 === 0 ? shade(a, -0.35) : shade(a, 0.15);
+      ctx.lineWidth = i % 3 === 0 ? 2.5 : 1;
+      ctx.beginPath();
+      ctx.moveTo(ox + c * i, oy);
+      ctx.lineTo(ox + c * i, oy + size);
+      ctx.moveTo(ox, oy + c * i);
+      ctx.lineTo(ox + size, oy + c * i);
+      ctx.stroke();
+    }
+    const rand = seeded(51);
+    centered(ctx, () => {
+      ctx.font = `700 ${c * 0.5}px Inter, sans-serif`;
+      for (let i = 0; i < 81; i++) {
+        if (rand() < 0.62) continue;
+        const x = ox + ((i % 9) + 0.5) * c;
+        const y = oy + (Math.floor(i / 9) + 0.5) * c;
+        ctx.fillStyle = "#9a958c";
+        ctx.beginPath();
+        ctx.ellipse(x, y, c * 0.38, c * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f1ece2";
+        ctx.fillText(String(1 + Math.floor(rand() * 9)), x, y + 1);
+      }
+    });
+    ctx.fillStyle = "#c8472f";
+    ctx.beginPath();
+    ctx.arc(ox + size * 0.9, oy + size * 0.08, c * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
   verlet(ctx, w, h, a) {
     for (let k = 0; k < 3; k++) {
       const x0 = w * (0.15 + k * 0.1);
