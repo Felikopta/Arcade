@@ -35,6 +35,8 @@ export interface GameEntry {
   readScore?: () => number;
   /** Teaservideo unter public/teaser/ (ohne Endung, .mp4 und .jpg als Standbild). */
   teaser?: string;
+  /** Spielbar, aber noch nicht fertig: Hub und Buehne zeigen ein "Beta"-Schild. */
+  beta?: boolean;
 }
 
 export const GAMES: GameEntry[] = [
@@ -108,6 +110,7 @@ export const GAMES: GameEntry[] = [
     week: "KW50",
     dates: "7.–13. Dez",
     status: "ready",
+    beta: true,
     kind: "ts",
     tagline: "Minesweeper auf Bienenwaben: sechs Nachbarn statt acht, und Raten ist nie nötig.",
     tech: "Hex-Gitter, Constraint-Solver, Seed-Zufall",

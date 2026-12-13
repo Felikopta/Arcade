@@ -9,7 +9,7 @@ import { run, type Running } from "../shell/loop";
 import { markPlayed } from "../shell/achievements";
 import { submitScore } from "../shell/save";
 import { GAMES, byId, loaders, type GameEntry } from "./games";
-import { renderHub } from "./hub";
+import { betaSchild, renderHub } from "./hub";
 
 export interface RouterTargets {
   hub: HTMLElement;
@@ -81,7 +81,7 @@ async function openStage(targets: RouterTargets, game: GameEntry) {
   targets.stage.innerHTML = `
     <div class="stage-bar">
       <a class="stage-back" href="#">← Hub</a>
-      <span class="stage-title">${game.title}</span>
+      <span class="stage-title">${game.title}${betaSchild(game)}</span>
       <span class="stage-week">${game.week}</span>
     </div>
     <div class="stage-body"></div>

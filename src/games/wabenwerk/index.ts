@@ -774,7 +774,7 @@ export default class Wabenwerk implements Game {
     const rekord = best !== undefined ? ` · Bestzeit ${zeitText(best)}` : "";
     const tipps = p.tipps > 0 ? ` · ${p.tipps} ${p.tipps === 1 ? "Tipp" : "Tipps"}` : "";
     const hilfe = w > 760 ? "   ·   Klick öffnet, Rechtsklick setzt eine Fahne" : "";
-    ctx.fillText(`${links}${rekord}${tipps}${hilfe}`, w / 2, h - 16);
+    ctx.fillText(`Beta · ${links}${rekord}${tipps}${hilfe}`, w / 2, h - 16);
   }
 
   private endkarte(w: number, h: number): void {
