@@ -17,6 +17,13 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: "2026-12-13",
+    tag: "Neues Spiel",
+    title: "Wabenwerk ist als Beta spielbar",
+    text: "Minesweeper auf Bienenwaben, mit einer Tageswabe für alle. Jede Wabe ist ohne Raten lösbar, und der Tipp-Knopf zeigt dir, warum. Noch eine Beta: Rangliste und Feinschliff kommen.",
+    game: "minesweeper",
+  },
+  {
     date: "2026-12-05",
     tag: "Werkstatt",
     title: "OpenTowerDefense bekommt noch ein Update",

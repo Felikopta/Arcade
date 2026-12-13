@@ -956,6 +956,23 @@ canvas.cover {
   font-size: 1.05rem;
 }
 
+/* "Beta"-Schild hinter Spieltiteln (Hub-Karten und Buehne) */
+.beta {
+  display: inline-block;
+  margin-left: 0.45em;
+  padding: 0.15em 0.5em;
+  border-radius: 999px;
+  background: #e9a23b;
+  color: #3a2208;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  vertical-align: 0.35em;
+}
+
 .stage-week {
   margin-left: auto;
   font-size: 0.76rem;

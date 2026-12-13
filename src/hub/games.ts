@@ -35,6 +35,8 @@ export interface GameEntry {
   readScore?: () => number;
   /** Teaservideo unter public/teaser/ (ohne Endung, .mp4 und .jpg als Standbild). */
   teaser?: string;
+  /** Spielbar, aber noch nicht fertig: Hub und Buehne zeigen ein "Beta"-Schild. */
+  beta?: boolean;
 }
 
 export const GAMES: GameEntry[] = [
@@ -102,12 +104,13 @@ export const GAMES: GameEntry[] = [
     teaser: "towerdefense",
   },
   {
-    // id bleibt "minesweeper" - daran haengen spaeter Highscore und Erfolge.
+    // id bleibt "minesweeper" - daran haengen Rekord (geloeste Waben) und Erfolge.
     id: "minesweeper",
     title: "Wabenwerk",
     week: "KW50",
     dates: "7.–13. Dez",
-    status: "next",
+    status: "ready",
+    beta: true,
     kind: "ts",
     tagline: "Minesweeper auf Bienenwaben: sechs Nachbarn statt acht, und Raten ist nie nötig.",
     tech: "Hex-Gitter, Constraint-Solver, Seed-Zufall",
@@ -119,7 +122,7 @@ export const GAMES: GameEntry[] = [
     title: "Steingarten",
     week: "KW51",
     dates: "14.–20. Dez",
-    status: "soon",
+    status: "next",
     kind: "ts",
     tagline: "Jeden Tag ein Sudoku – und jeder gelöste Tag lässt deinen Zen-Garten wachsen.",
     tech: "Sudoku-Generator mit eindeutiger Lösung, Daily-Streak",
@@ -187,4 +190,5 @@ export const loaders: Record<string, () => Promise<{ default: new () => Game }>>
   breakout: () => import("../games/breakout"),
   tetris: () => import("../games/tetris"),
   towerdefense: () => import("../games/towerdefense"),
+  minesweeper: () => import("../games/wabenwerk"),
 };

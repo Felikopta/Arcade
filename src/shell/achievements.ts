@@ -39,6 +39,13 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "towerdefense.boss", game: "towerdefense", title: "Der Nebel lichtet sich", hint: "Den Nebel-Wächter besiegt" },
   { id: "towerdefense.win", game: "towerdefense", title: "Das Ufer ist sicher", hint: "Alle 20 Wellen in OpenTowerDefense geschafft" },
   { id: "towerdefense.big-quak", game: "towerdefense", title: "Großer Quak", hint: "Mit einem Quak zehn Gegner erstarren lassen" },
+  { id: "minesweeper.first", game: "minesweeper", title: "Erste Wabe", hint: "Eine Wabe in Wabenwerk gelöst" },
+  { id: "minesweeper.daily", game: "minesweeper", title: "Tagwerk", hint: "Die Tageswabe gelöst" },
+  { id: "minesweeper.fast", game: "minesweeper", title: "Flinke Biene", hint: "Eine mittlere Wabe in unter zwei Minuten gelöst" },
+  { id: "minesweeper.gross", game: "minesweeper", title: "Ganzer Stock", hint: "Eine große Wabe gelöst" },
+  { id: "minesweeper.pure", game: "minesweeper", title: "Reine Logik", hint: "Eine große Wabe ohne Tipp gelöst" },
+  { id: "minesweeper.no-flags", game: "minesweeper", title: "Fahnenlos", hint: "Eine Wabe gelöst, ohne eine einzige Fahne zu setzen", secret: true },
+
   { id: "towerdefense.flawless", game: "towerdefense", title: "Kein Flackern", hint: "OpenTowerDefense gewonnen, ohne eine Flamme zu verlieren", secret: true },
 ];
 

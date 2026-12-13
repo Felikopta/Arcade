@@ -83,7 +83,7 @@ function spotlight(game: GameEntry): HTMLElement {
   body.className = "spot-body";
   body.innerHTML = `
     <span class="eyebrow">Neu · ${game.week} · ${game.dates}</span>
-    <h2 class="spot-title${game.title.length > 12 ? " spot-title--lang" : ""}">${game.title}</h2>
+    <h2 class="spot-title${game.title.length > 12 ? " spot-title--lang" : ""}">${game.title}${betaSchild(game)}</h2>
     <p class="spot-tagline">${game.tagline}</p>
     <div class="spot-meta">
       <span>Dein Rekord <b class="num">${score > 0 ? zahl(score) : "noch keiner"}</b></span>
@@ -190,7 +190,7 @@ function tile(game: GameEntry, wasPlayed: boolean): HTMLElement {
   body.className = "tile-body";
   body.innerHTML = `
     <span class="eyebrow">${game.week}${wasPlayed ? ' <span class="tile-played" title="schon gespielt">✓</span>' : ""}</span>
-    <h3 class="tile-title">${game.title}</h3>
+    <h3 class="tile-title">${game.title}${betaSchild(game)}</h3>
     <p class="tile-tagline">${game.tagline}</p>
     <span class="tile-score"><span>Rekord</span><b class="num">${score > 0 ? zahl(score) : "–"}</b></span>
   `;
@@ -361,4 +361,9 @@ export function toast(achievement: { title: string; hint: string }): void {
 
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el?.classList.remove("is-visible"), 4200);
+}
+
+/** Kleines "Beta"-Schild hinter dem Titel fuer Spiele, die noch nicht fertig sind. */
+export function betaSchild(game: GameEntry): string {
+  return game.beta ? ' <span class="beta" title="Spielbar, aber noch nicht fertig">Beta</span>' : "";
 }
