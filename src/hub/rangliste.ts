@@ -1,6 +1,7 @@
 /**
- * Die Rangliste auf der Startseite (neben den Neuigkeiten): Top 10 pro Spiel und ein Knopf,
- * der den lokalen Bestwert unter dem eigenen Namen eintraegt.
+ * Die Rangliste auf der Startseite (neben den Neuigkeiten): Top 10 pro Spiel, ein Knopf,
+ * der den lokalen Bestwert unter dem eigenen Namen eintraegt, und darunter das Feld zum
+ * Umbenennen und Loeschen der eigenen Eintraege.
  */
 
 import { byId } from "./games";
@@ -10,10 +11,12 @@ import {
   RANGLISTEN_SPIELE,
   besteEintraege,
   eintragen,
+  entfernen,
   formatWert,
   identitaetsSpeicher,
   meineIdentitaet,
   nameGueltig,
+  umbenennen,
   type Eintrag,
 } from "../shell/leaderboard";
 import { nameGesperrt, zufallsname } from "../shell/namen";
@@ -60,6 +63,21 @@ export function ranglistePanel(): HTMLElement {
       <button type="submit" class="rl-senden">Eintragen</button>
       <span class="rl-meldung" role="status"></span>
     </form>
+    <details class="rl-verwalten" hidden>
+      <summary>Name ändern oder Einträge löschen</summary>
+      <form class="rl-umbenennen">
+        <span class="rl-namenfeld">
+          <input class="rl-name rl-neuname" name="neu" maxlength="16" autocomplete="off" placeholder="Neuer Name" aria-label="Neuer Name" />
+          <button type="button" class="rl-wuerfel" title="Zufälliger Name" aria-label="Zufälligen Namen würfeln">🎲</button>
+        </span>
+        <button type="submit">Umbenennen</button>
+      </form>
+      <div class="rl-loeschen">
+        <button type="button" class="rl-entfernen"></button>
+        <button type="button" class="rl-alles">Alle Einträge löschen</button>
+      </div>
+      <span class="rl-meldung rl-vmeldung" role="status"></span>
+    </details>
   `;
 
   const liste = el.querySelector<HTMLOListElement>(".rl-liste")!;
@@ -67,9 +85,37 @@ export function ranglistePanel(): HTMLElement {
   const mein = el.querySelector<HTMLElement>(".rl-mein")!;
   const nameFeld = el.querySelector<HTMLInputElement>(".rl-name")!;
   const namenBox = el.querySelector<HTMLElement>(".rl-namenfeld")!;
-  const wuerfel = el.querySelector<HTMLButtonElement>(".rl-wuerfel")!;
+  const wuerfel = form.querySelector<HTMLButtonElement>(".rl-wuerfel")!;
   const senden = el.querySelector<HTMLButtonElement>(".rl-senden")!;
-  const meldung = el.querySelector<HTMLElement>(".rl-meldung")!;
+  const meldung = form.querySelector<HTMLElement>(".rl-meldung")!;
+  const verwalten = el.querySelector<HTMLDetailsElement>(".rl-verwalten")!;
+  const umbenennenForm = el.querySelector<HTMLFormElement>(".rl-umbenennen")!;
+  const neuFeld = el.querySelector<HTMLInputElement>(".rl-neuname")!;
+  const neuWuerfel = umbenennenForm.querySelector<HTMLButtonElement>(".rl-wuerfel")!;
+  const entfernenKnopf = el.querySelector<HTMLButtonElement>(".rl-entfernen")!;
+  const allesKnopf = el.querySelector<HTMLButtonElement>(".rl-alles")!;
+  const vmeldung = el.querySelector<HTMLElement>(".rl-vmeldung")!;
+
+  // Loeschen braucht zwei Klicks: der erste fragt nach, der zweite (binnen 5 s) loescht.
+  const fragen = new Map<HTMLButtonElement, { text: string; uhr: number }>();
+  function zuruecksetzen(knopf: HTMLButtonElement) {
+    const f = fragen.get(knopf);
+    if (!f) return;
+    window.clearTimeout(f.uhr);
+    knopf.textContent = f.text;
+    knopf.classList.remove("is-fragt");
+    fragen.delete(knopf);
+  }
+  function bestaetigt(knopf: HTMLButtonElement): boolean {
+    if (fragen.has(knopf)) {
+      zuruecksetzen(knopf);
+      return true;
+    }
+    fragen.set(knopf, { text: knopf.textContent ?? "", uhr: window.setTimeout(() => zuruecksetzen(knopf), 5000) });
+    knopf.textContent = "Wirklich? Nochmal klicken";
+    knopf.classList.add("is-fragt");
+    return false;
+  }
 
   function zeigeListe(eintraege: Eintrag[] | null) {
     const ich = speicher.load().name.toLowerCase();
@@ -95,6 +141,10 @@ export function ranglistePanel(): HTMLElement {
     const ich = speicher.load();
     const best = bestwert(spiel);
     namenBox.hidden = ich.name !== "";
+    verwalten.hidden = ich.name === "";
+    entfernenKnopf.textContent = `Eintrag in ${byId(spiel)?.title ?? spiel} löschen`;
+    zuruecksetzen(entfernenKnopf);
+    zuruecksetzen(allesKnopf);
     if (best <= 0) {
       mein.textContent = "Spiel erst eine Runde, dann kannst du deinen Bestwert eintragen.";
       senden.disabled = true;
@@ -142,16 +192,18 @@ export function ranglistePanel(): HTMLElement {
     void lade();
   }
 
-  wuerfel.addEventListener("click", () => {
+  function wuerfeln(knopf: HTMLButtonElement, feld: HTMLInputElement, info: HTMLElement) {
     let name = zufallsname();
     // Nicht zweimal hintereinander denselben.
-    if (name === nameFeld.value) name = zufallsname();
-    nameFeld.value = name;
-    meldung.textContent = "";
-    wuerfel.classList.remove("is-rollt");
-    void wuerfel.offsetWidth; // Animation neu starten
-    wuerfel.classList.add("is-rollt");
-  });
+    if (name === feld.value) name = zufallsname();
+    feld.value = name;
+    info.textContent = "";
+    knopf.classList.remove("is-rollt");
+    void knopf.offsetWidth; // Animation neu starten
+    knopf.classList.add("is-rollt");
+  }
+  wuerfel.addEventListener("click", () => wuerfeln(wuerfel, nameFeld, meldung));
+  neuWuerfel.addEventListener("click", () => wuerfeln(neuWuerfel, neuFeld, vmeldung));
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -185,6 +237,64 @@ export function ranglistePanel(): HTMLElement {
     } else {
       meldung.textContent = FEHLERTEXT[antwort.fehler] ?? FEHLERTEXT.netz ?? "";
     }
+  });
+
+  umbenennenForm.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const ich = meineIdentitaet(speicher);
+    const neu = neuFeld.value.trim();
+    if (!nameGueltig(neu)) {
+      vmeldung.textContent = FEHLERTEXT.name ?? "";
+      neuFeld.focus();
+      return;
+    }
+    if (nameGesperrt(neu)) {
+      vmeldung.textContent = FEHLERTEXT.name_gesperrt ?? "";
+      neuFeld.focus();
+      return;
+    }
+    vmeldung.textContent = "Wird umbenannt …";
+    const antwort = await umbenennen(ich, neu);
+    // Steht der alte Name gar nicht auf dem Server (z. B. alles geloescht), reicht es lokal.
+    if (antwort.ok || antwort.fehler === "unbekannt") {
+      speicher.save({ ...ich, name: antwort.ok && antwort.name ? antwort.name : neu });
+      neuFeld.value = "";
+      vmeldung.textContent = `Du heißt jetzt ${neu}.`;
+      zeigeFormular();
+      zeigeListe(await besteEintraege(spiel));
+    } else {
+      vmeldung.textContent = FEHLERTEXT[antwort.fehler] ?? FEHLERTEXT.netz ?? "";
+    }
+  });
+
+  async function loeschen(gameId: string | null) {
+    const ich = meineIdentitaet(speicher);
+    vmeldung.textContent = "Wird gelöscht …";
+    const antwort = await entfernen(ich, gameId);
+    if (!antwort.ok && antwort.fehler !== "unbekannt") {
+      vmeldung.textContent = FEHLERTEXT[antwort.fehler] ?? FEHLERTEXT.netz ?? "";
+      return;
+    }
+    if (gameId === null) {
+      // Name ist auf dem Server wieder frei - hier auch vergessen.
+      speicher.save({ ...ich, name: "" });
+      vmeldung.textContent = "";
+      meldung.textContent = "Alle Einträge und dein Name sind gelöscht.";
+      verwalten.open = false;
+    } else {
+      vmeldung.textContent = antwort.ok && antwort.geloescht
+        ? "Gelöscht. Dein Bestwert bleibt hier gespeichert, du kannst ihn jederzeit wieder eintragen."
+        : "In diesem Spiel stand nichts von dir.";
+    }
+    zeigeFormular();
+    zeigeListe(await besteEintraege(spiel));
+  }
+
+  entfernenKnopf.addEventListener("click", () => {
+    if (bestaetigt(entfernenKnopf)) void loeschen(spiel);
+  });
+  allesKnopf.addEventListener("click", () => {
+    if (bestaetigt(allesKnopf)) void loeschen(null);
   });
 
   return el;

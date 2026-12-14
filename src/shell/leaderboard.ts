@@ -2,8 +2,8 @@
  * Oeffentliche Rangliste ueber Supabase - ohne Bibliothek, nur fetch.
  *
  * Gegenstueck auf dem Server: supabase/rangliste.sql. Der Browser liest die
- * Tabelle "scores" direkt und schreibt nur ueber die Funktion submit_score,
- * die jeden Eintrag prueft.
+ * Tabelle "scores" direkt und schreibt nur ueber die Funktionen submit_score,
+ * eintrag_entfernen und name_aendern, die jeden Aufruf pruefen (Schluessel, Name).
  *
  * Ist RANGLISTE_URL leer, ist die Rangliste einfach aus - alles andere laeuft
  * wie bisher nur lokal.
@@ -40,6 +40,8 @@ export const FEHLERTEXT: Record<string, string> = {
   name_vergeben: "Der Name gehört schon jemand anderem. Probier einen anderen oder würfle einen.",
   token: "Etwas stimmt mit deinem Browser-Schlüssel nicht.",
   zu_schnell: "Kurz warten, dann nochmal.",
+  unbekannt: "Unter diesem Namen steht nichts in der Rangliste.",
+  nicht_deins: "Dieser Name gehört nicht zu diesem Browser.",
   netz: "Die Rangliste ist gerade nicht erreichbar.",
 };
 
@@ -171,4 +173,42 @@ export async function eintragen(
   } catch {
     return { ok: false, fehler: "netz" };
   }
+}
+
+// --------------------------------------------------------------- Eigene Eintraege verwalten
+
+export type Verwaltung =
+  | { ok: true; geloescht?: number; name?: string }
+  | { ok: false; fehler: string };
+
+async function rpc(funktion: string, body: object, v: Verbindung): Promise<Verwaltung> {
+  if (!ranglisteAktiv(v)) return { ok: false, fehler: "netz" };
+  const f = v.fetch ?? fetch;
+  try {
+    const res = await f(`${v.url}/rest/v1/rpc/${funktion}`, {
+      method: "POST",
+      headers: kopf(v),
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return { ok: false, fehler: "netz" };
+    const data = (await res.json()) as Verwaltung;
+    if (typeof data?.ok !== "boolean") return { ok: false, fehler: "netz" };
+    return data;
+  } catch {
+    return { ok: false, fehler: "netz" };
+  }
+}
+
+/**
+ * Loescht eigene Eintraege. Mit gameId nur den in diesem Spiel, ohne (null) alle -
+ * dann ist auch der Name wieder frei. Der Server prueft den Schluessel.
+ */
+export function entfernen(ich: Identitaet, gameId: string | null, v: Verbindung = STANDARD): Promise<Verwaltung> {
+  return rpc("eintrag_entfernen", { p_name: ich.name.trim(), p_token: ich.token, p_game: gameId }, v);
+}
+
+/** Benennt den eigenen Namen um; alle Eintraege wandern mit, der alte Name wird frei. */
+export async function umbenennen(ich: Identitaet, neu: string, v: Verbindung = STANDARD): Promise<Verwaltung> {
+  if (!nameGueltig(neu)) return { ok: false, fehler: "name" };
+  return rpc("name_aendern", { p_name: ich.name.trim(), p_token: ich.token, p_neu: neu.trim() }, v);
 }

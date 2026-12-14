@@ -280,6 +280,132 @@ $$;
 revoke all on function public.submit_score(text, text, text, numeric) from public;
 grant execute on function public.submit_score(text, text, text, numeric) to anon, authenticated;
 
+-- ------------------------------------------------- Eigene Eintraege verwalten
+
+-- Wann ein Name zuletzt umbenannt wurde (Bremse gegen Namen-Karussell).
+alter table public.spieler add column if not exists umbenannt timestamptz;
+
+-- Gehoert p_name dem Browser mit diesem Schluessel? Liefert den name_key oder null.
+-- Nur fuer die Funktionen unten, der Browser darf sie nicht direkt aufrufen.
+create or replace function public.besitz_pruefen(p_name text, p_token text) returns text
+language sql
+stable
+security definer
+set search_path = public, extensions
+as $f$
+  select s.name_key
+  from spieler s
+  where s.name_key = lower(btrim(coalesce(p_name, '')))
+    and p_token is not null and length(p_token) between 32 and 128
+    and s.token_hash = encode(digest(p_token, 'sha256'), 'hex');
+$f$;
+
+revoke all on function public.besitz_pruefen(text, text) from public, anon, authenticated;
+
+-- Eigene Eintraege loeschen. p_game = Spiel-ID: nur der Eintrag in diesem Spiel.
+-- p_game = null: alle Eintraege und der Name selbst (danach ist er wieder frei).
+-- Antwort: {"ok": true, "geloescht": 2} oder {"ok": false, "fehler": "<code>"}.
+create or replace function public.eintrag_entfernen(
+  p_name  text,
+  p_token text,
+  p_game  text
+) returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_key   text;
+  v_anzahl integer;
+begin
+  if not exists (select 1 from spieler where name_key = lower(btrim(coalesce(p_name, '')))) then
+    return json_build_object('ok', false, 'fehler', 'unbekannt');
+  end if;
+  v_key := besitz_pruefen(p_name, p_token);
+  if v_key is null then
+    return json_build_object('ok', false, 'fehler', 'nicht_deins');
+  end if;
+
+  if p_game is null then
+    select count(*) into v_anzahl from scores where name_key = v_key;
+    delete from spieler where name_key = v_key; -- nimmt alle Eintraege mit
+  else
+    delete from scores where name_key = v_key and game = p_game;
+    get diagnostics v_anzahl = row_count;
+  end if;
+
+  return json_build_object('ok', true, 'geloescht', v_anzahl);
+end;
+$$;
+
+revoke all on function public.eintrag_entfernen(text, text, text) from public;
+grant execute on function public.eintrag_entfernen(text, text, text) to anon, authenticated;
+
+-- Namen aendern. Alle Eintraege wandern mit, der alte Name wird frei.
+-- Der neue Name muss dieselben Regeln erfuellen wie beim Eintragen (Muster, Sperrliste)
+-- und darf niemand anderem gehoeren. Hoechstens einmal pro Minute.
+-- Antwort: {"ok": true, "name": "NeuerName"} oder {"ok": false, "fehler": "<code>"}.
+create or replace function public.name_aendern(
+  p_name  text,
+  p_token text,
+  p_neu   text
+) returns json
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_key     text;
+  v_neu     text := btrim(coalesce(p_neu, ''));
+  v_neu_key text := lower(btrim(coalesce(p_neu, '')));
+  v_alt     record;
+begin
+  if not exists (select 1 from spieler where name_key = lower(btrim(coalesce(p_name, '')))) then
+    return json_build_object('ok', false, 'fehler', 'unbekannt');
+  end if;
+  v_key := besitz_pruefen(p_name, p_token);
+  if v_key is null then
+    return json_build_object('ok', false, 'fehler', 'nicht_deins');
+  end if;
+
+  if v_neu !~ '^[A-Za-z0-9_ÄÖÜäöüß]{3,16}$' then
+    return json_build_object('ok', false, 'fehler', 'name');
+  end if;
+  if name_gesperrt(v_neu) then
+    return json_build_object('ok', false, 'fehler', 'name_gesperrt');
+  end if;
+
+  select * into v_alt from spieler where name_key = v_key for update;
+  if v_alt.umbenannt is not null and v_alt.umbenannt > now() - interval '60 seconds' then
+    return json_build_object('ok', false, 'fehler', 'zu_schnell');
+  end if;
+
+  if v_neu_key = v_key then
+    -- Nur andere Gross-/Kleinschreibung: Schluessel bleibt gleich.
+    update spieler set name = v_neu, umbenannt = now() where name_key = v_key;
+    update scores  set name = v_neu where name_key = v_key;
+    return json_build_object('ok', true, 'name', v_neu);
+  end if;
+
+  -- Neuer Name frei? Dann anlegen, Eintraege umhaengen, alten Namen freigeben.
+  -- aktualisiert bleibt unveraendert, damit die Sprungbremse nicht zurueckgesetzt wird.
+  insert into spieler (name_key, name, token_hash, erstellt, umbenannt)
+  values (v_neu_key, v_neu, v_alt.token_hash, v_alt.erstellt, now())
+  on conflict (name_key) do nothing;
+  if not found then
+    return json_build_object('ok', false, 'fehler', 'name_vergeben');
+  end if;
+
+  update scores set name_key = v_neu_key, name = v_neu where name_key = v_key;
+  delete from spieler where name_key = v_key;
+
+  return json_build_object('ok', true, 'name', v_neu);
+end;
+$$;
+
+revoke all on function public.name_aendern(text, text, text) from public;
+grant execute on function public.name_aendern(text, text, text) to anon, authenticated;
+
 -- Welche schon eingetragenen Namen fallen jetzt unter die Sperrliste? Zum Nachsehen
 -- einzeln markieren und ausfuehren; loeschen geht dann mit
 --   delete from public.spieler where name_key = '<name in klein>';  (nimmt die Eintraege mit)

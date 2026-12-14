@@ -905,6 +905,49 @@ canvas.cover {
   color: var(--ink-faint);
 }
 
+/* Name aendern und eigene Eintraege loeschen: zugeklappt unter dem Formular. */
+.rl-verwalten {
+  margin-top: 0.9rem;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.rl-verwalten[hidden] {
+  display: none;
+}
+
+.rl-verwalten summary {
+  cursor: pointer;
+  color: var(--ink-faint);
+  width: fit-content;
+}
+
+.rl-verwalten summary:hover,
+.rl-verwalten[open] summary {
+  color: var(--ink-soft);
+}
+
+.rl-umbenennen,
+.rl-loeschen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+}
+
+.rangliste .rl-loeschen button:hover,
+.rangliste .rl-loeschen button.is-fragt {
+  border-color: rgba(232, 120, 110, 0.55);
+  background: rgba(232, 120, 110, 0.14);
+  color: #f0a59c;
+}
+
+.rl-vmeldung {
+  display: block;
+  margin-top: 0.6rem;
+}
+
 .hub-footer {
   display: flex;
   flex-wrap: wrap;

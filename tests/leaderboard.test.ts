@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import {
   besteEintraege,
   eintragen,
+  entfernen,
   formatWert,
   identitaetsSpeicher,
   meineIdentitaet,
   nameGueltig,
   ranglisteAktiv,
+  umbenennen,
   type Verbindung,
 } from "../src/shell/leaderboard";
 import type { StorageLike } from "../src/shell/save";
@@ -101,5 +103,39 @@ describe("formatWert", () => {
     expect(formatWert("marketsim", 2_500_000_000)).toBe("2,5 B $");
     expect(formatWert("marketsim", 2.5e17)).toBe("250 Qa $");
     expect(formatWert("marketsim", 1.23e21)).toBe("1,2 Sx $");
+  });
+});
+
+describe("Eigene Eintraege verwalten", () => {
+  it("entfernt den Eintrag eines Spiels mit Name und Schluessel", async () => {
+    const { v, f } = verbindung({ ok: true, geloescht: 1 });
+    expect(await entfernen(ICH, "tetris", v)).toEqual({ ok: true, geloescht: 1 });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://x.supabase.co/rest/v1/rpc/eintrag_entfernen");
+    expect(JSON.parse(String(init.body))).toEqual({ p_name: "Felix", p_token: ICH.token, p_game: "tetris" });
+  });
+
+  it("schickt null, wenn alles geloescht werden soll", async () => {
+    const { v, f } = verbindung({ ok: true, geloescht: 3 });
+    await entfernen(ICH, null, v);
+    const [, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).p_game).toBeNull();
+  });
+
+  it("benennt ueber name_aendern um und prueft den neuen Namen vorher", async () => {
+    const { v, f } = verbindung({ ok: true, name: "Neu_1" });
+    expect(await umbenennen(ICH, " Neu_1 ", v)).toEqual({ ok: true, name: "Neu_1" });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://x.supabase.co/rest/v1/rpc/name_aendern");
+    expect(JSON.parse(String(init.body))).toEqual({ p_name: "Felix", p_token: ICH.token, p_neu: "Neu_1" });
+    expect(await umbenennen(ICH, "x", v)).toEqual({ ok: false, fehler: "name" });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("gibt Fehlercodes weiter und faengt Netzfehler ab", async () => {
+    const { v } = verbindung({ ok: false, fehler: "nicht_deins" });
+    expect(await entfernen(ICH, "tetris", v)).toEqual({ ok: false, fehler: "nicht_deins" });
+    const kaputt = verbindung({}, 500).v;
+    expect(await umbenennen(ICH, "Anders", kaputt)).toEqual({ ok: false, fehler: "netz" });
   });
 });
