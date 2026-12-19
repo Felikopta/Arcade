@@ -46,6 +46,15 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "minesweeper.pure", game: "minesweeper", title: "Reine Logik", hint: "Eine große Wabe ohne Tipp gelöst" },
   { id: "minesweeper.no-flags", game: "minesweeper", title: "Fahnenlos", hint: "Eine Wabe gelöst, ohne eine einzige Fahne zu setzen", secret: true },
 
+  { id: "sudoku.first", game: "sudoku", title: "Erster Stein", hint: "Ein Rätsel im Steingarten gelöst" },
+  { id: "sudoku.week", game: "sudoku", title: "Eine Woche im Sand", hint: "Das Tagesrätsel sieben Tage in Folge gelöst" },
+  { id: "sudoku.lantern", game: "sudoku", title: "Laternenlicht", hint: "14 Tage in Folge: die Steinlaterne leuchtet" },
+  { id: "sudoku.maple", game: "sudoku", title: "Ahornrot", hint: "30 Tage in Folge gelöst" },
+  { id: "sudoku.flawless", game: "sudoku", title: "Ohne Fehl", hint: "Ein Steingarten-Rätsel ohne einen einzigen Fehler gelöst" },
+  { id: "sudoku.hard", game: "sudoku", title: "Harte Nuss", hint: "Ein knifflig-schweres Rätsel gelöst" },
+  { id: "sudoku.garden", game: "sudoku", title: "Gartenmeister", hint: "Jedes Stück im Garten gebaut" },
+  { id: "sudoku.rake", game: "sudoku", title: "Frisch geharkt", hint: "Eine Harke hat deine Serie gerettet", secret: true },
+
   { id: "towerdefense.flawless", game: "towerdefense", title: "Kein Flackern", hint: "OpenTowerDefense gewonnen, ohne eine Flamme zu verlieren", secret: true },
 ];
 

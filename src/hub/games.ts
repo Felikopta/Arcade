@@ -122,7 +122,7 @@ export const GAMES: GameEntry[] = [
     title: "Steingarten",
     week: "KW51",
     dates: "14.–20. Dez",
-    status: "next",
+    status: "ready",
     kind: "ts",
     tagline: "Jeden Tag ein Sudoku – und jeder gelöste Tag lässt deinen Zen-Garten wachsen.",
     tech: "Sudoku-Generator mit eindeutiger Lösung, Daily-Streak",
@@ -133,7 +133,7 @@ export const GAMES: GameEntry[] = [
     title: "Verlet-Puzzle",
     week: "KW2",
     dates: "11.–17. Jän",
-    status: "soon",
+    status: "next",
     kind: "ts",
     tagline: "Seile und Tücher, die sich bewegen wie echte — aus einer Formel.",
     tech: "Verlet-Integration, Strecken-Schnitt",
@@ -191,4 +191,5 @@ export const loaders: Record<string, () => Promise<{ default: new () => Game }>>
   tetris: () => import("../games/tetris"),
   towerdefense: () => import("../games/towerdefense"),
   minesweeper: () => import("../games/wabenwerk"),
+  sudoku: () => import("../games/steingarten"),
 };
