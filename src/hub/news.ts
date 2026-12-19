@@ -17,6 +17,13 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: "2026-12-19",
+    tag: "Neues Spiel",
+    title: "Steingarten ist da",
+    text: "Jeden Tag ein Sudoku, vom leichten Montag bis zum kniffligen Sonntag. Jeder gelöste Tag lässt deinen Zen-Garten wachsen, mit Laterne, Ahorn und später Bambusbrunnen, Holzbrücke und Teepavillon. Eine Harke fängt einen verpassten Tag auf.",
+    game: "sudoku",
+  },
+  {
     date: "2026-12-13",
     tag: "Neues Spiel",
     title: "Wabenwerk ist als Beta spielbar",
