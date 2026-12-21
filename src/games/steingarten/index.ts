@@ -22,9 +22,10 @@ import { element, ELEMENTE, naechstesZiel, zielText, type ElementId } from "./ga
 import { Partie } from "./partie";
 import { block, EINHEITEN, spalte, zeile } from "./raster";
 import {
-  anzeigeSerie, HARKE_ALLE, HARKEN_MAX, heuteGeloest, istFortschritt, loeseFrei, loeseTag,
-  STANDARD_FORTSCHRITT, type Ergebnis, type Fortschritt,
+  anzeigeSerie, HARKE_ALLE, HARKEN_MAX, heuteGeloest, loeseFrei, loeseTag,
+  type Ergebnis, type Fortschritt,
 } from "./serie";
+import { fortschrittSpeicher as fortschrittSpeicherAnlegen } from "./speicher";
 import {
   breite, fuelleRunde, runde, symbol, text, umbruch, zeitText, type Symbol, type TextStil,
 } from "./zeichnen";
@@ -50,12 +51,7 @@ interface Laeufe {
   letzteStufe: number;
 }
 
-const fortschrittSpeicher = new Store<Fortschritt>({
-  key: "steingarten.fortschritt",
-  version: 1,
-  defaults: STANDARD_FORTSCHRITT,
-  validate: istFortschritt,
-});
+const fortschrittSpeicher = fortschrittSpeicherAnlegen();
 
 const laufSpeicher = new Store<Laeufe>({
   key: "steingarten.laeufe",

@@ -776,6 +776,30 @@ canvas.cover {
   cursor: pointer;
 }
 
+/* Zweite Ebene unter den Spiel-Reitern: Unterstrich statt Pille, damit man sie auseinanderhaelt. */
+.rl-tafeln {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.2rem;
+  margin-top: 0.9rem;
+}
+
+.rl-tafeln[hidden] {
+  display: none;
+}
+
+.rangliste .rl-tafeln button {
+  padding: 0.2rem 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+
+.rangliste .rl-tafeln button[aria-pressed="true"] {
+  border-bottom-color: var(--sun);
+  color: var(--ink);
+}
+
 .rangliste button[aria-selected="true"],
 .rangliste .rl-senden {
   border-color: rgba(233, 179, 106, 0.5);

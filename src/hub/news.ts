@@ -17,6 +17,13 @@ export interface NewsEntry {
 
 export const NEWS: NewsEntry[] = [
   {
+    date: "2026-12-21",
+    tag: "Rangliste",
+    title: "Steingarten kommt in die Rangliste",
+    text: "Gleich mit zwei Wertungen: alle gelösten Rätsel und deine längste Serie. Was du bisher gelöst hast, zählt mit.",
+    game: "sudoku",
+  },
+  {
     date: "2026-12-19",
     tag: "Neues Spiel",
     title: "Steingarten ist da",
