@@ -18,8 +18,27 @@ import { Store, type StorageLike } from "./save";
 export const RANGLISTE_URL = "https://lkvhsniygcbywtvkgiks.supabase.co";
 export const RANGLISTE_KEY = "sb_publishable_yrhcp-DhSYgI-SQ6q4WhvA_hfLSO8ya";
 
-/** Spiele mit Rangliste. Muss zu spiel_grenzen in supabase/rangliste.sql passen. */
-export const RANGLISTEN_SPIELE = ["breakout", "tetris", "marketsim"] as const;
+/** Spiele mit Rangliste, ein Reiter pro Spiel. */
+export const RANGLISTEN_SPIELE = ["breakout", "tetris", "marketsim", "sudoku"] as const;
+
+/** Eine Tafel ist eine Top 10. id = "game" auf dem Server, muss zu spiel_grenzen in supabase/rangliste.sql passen. */
+export interface Tafel {
+  id: string;
+  /** Steht am Umschalter, wenn ein Spiel mehrere Tafeln hat. */
+  titel: string;
+}
+
+/** Spiele mit mehr als einer Tafel. Alle anderen haben genau eine, die heisst wie das Spiel. */
+const MEHRERE_TAFELN: Record<string, readonly Tafel[]> = {
+  sudoku: [
+    { id: "sudoku", titel: "Gesamt gelöst" },
+    { id: "sudoku.serie", titel: "Längste Serie" },
+  ],
+};
+
+export function tafeln(gameId: string): readonly Tafel[] {
+  return MEHRERE_TAFELN[gameId] ?? [{ id: gameId, titel: "" }];
+}
 
 export interface Eintrag {
   name: string;
@@ -48,9 +67,11 @@ export const FEHLERTEXT: Record<string, string> = {
 /** Dieselben Kuerzel wie im Spiel selbst, damit "250 Qa $" hier auch so aussieht. */
 const KUERZEL = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
 
-/** Wie ein Wert in der Rangliste steht. EconomySim zaehlt Dollar, die sehr gross werden. */
-export function formatWert(gameId: string, wert: number): string {
-  if (gameId === "marketsim") {
+/** Wie ein Wert auf einer Tafel steht. EconomySim zaehlt Dollar, die sehr gross werden. */
+export function formatWert(tafelId: string, wert: number): string {
+  if (tafelId === "sudoku") return `${wert.toLocaleString("de-AT")} Rätsel`;
+  if (tafelId === "sudoku.serie") return `${wert.toLocaleString("de-AT")} ${wert === 1 ? "Tag" : "Tage"}`;
+  if (tafelId === "marketsim") {
     if (wert < 1_000_000) return `${wert.toLocaleString("de-AT")} $`;
     const stufe = Math.min(Math.floor(Math.log10(wert) / 3), KUERZEL.length - 1);
     const zahl = wert / 10 ** (stufe * 3);
@@ -175,6 +196,62 @@ export async function eintragen(
   }
 }
 
+export interface TafelAntwort {
+  id: string;
+  antwort: Antwort;
+}
+
+/** Diese Fehler gelten fuer jede Tafel gleich, ein zweiter Versuch waere sinnlos. */
+const FEHLER_FUER_ALLE = new Set(["name", "name_gesperrt", "name_vergeben", "token", "netz"]);
+
+/**
+ * Traegt mehrere Tafeln eines Spiels nacheinander ein. Tafeln ohne Wert fallen weg.
+ * Lehnt der Server eine ab, kommt die naechste trotzdem dran.
+ */
+export async function trageTafelnEin(
+  werte: readonly { id: string; wert: number }[],
+  ich: Identitaet,
+  v: Verbindung = STANDARD,
+): Promise<TafelAntwort[]> {
+  const antworten: TafelAntwort[] = [];
+  for (const { id, wert } of werte) {
+    if (wert <= 0) continue;
+    const antwort = await eintragen(id, wert, ich, v);
+    antworten.push({ id, antwort });
+    if (!antwort.ok && FEHLER_FUER_ALLE.has(antwort.fehler)) break;
+  }
+  return antworten;
+}
+
+function fehlertext(code: string): string {
+  return FEHLERTEXT[code] ?? FEHLERTEXT.netz ?? "";
+}
+
+/** Was nach dem Eintragen unter dem Knopf steht. */
+export function zusammenfassung(gameId: string, antworten: readonly TafelAntwort[]): string {
+  const [erste] = antworten;
+  if (!erste) return "";
+  const { antwort } = erste;
+
+  // Ein Fehler, der alle betrifft, steht nur einmal da.
+  if (!antwort.ok && antworten.every((a) => !a.antwort.ok && a.antwort.fehler === antwort.fehler)) {
+    return fehlertext(antwort.fehler);
+  }
+  const mehrere = tafeln(gameId);
+  if (mehrere.length === 1 && antwort.ok) {
+    return antwort.gebremst
+      ? `Eingetragen mit ${formatWert(erste.id, antwort.bestwert)}, Platz ${antwort.rang}. ` +
+          "Große Sprünge schaltet die Rangliste nach und nach frei (höchstens ×10 pro Stunde). Trag später einfach nochmal ein."
+      : `Eingetragen. Du bist auf Platz ${antwort.rang}.`;
+  }
+  const teile = antworten.map(({ id, antwort: a }) => {
+    const titel = mehrere.find((t) => t.id === id)?.titel ?? id;
+    return `${titel}: ${a.ok ? `Platz ${a.rang}.` : fehlertext(a.fehler)}`;
+  });
+  if (antworten.every((a) => a.antwort.ok)) teile.unshift("Eingetragen.");
+  return teile.join(" ");
+}
+
 // --------------------------------------------------------------- Eigene Eintraege verwalten
 
 export type Verwaltung =
@@ -200,11 +277,22 @@ async function rpc(funktion: string, body: object, v: Verbindung): Promise<Verwa
 }
 
 /**
- * Loescht eigene Eintraege. Mit gameId nur den in diesem Spiel, ohne (null) alle -
+ * Loescht eigene Eintraege. Mit gameId nur den auf dieser Tafel, ohne (null) alle -
  * dann ist auch der Name wieder frei. Der Server prueft den Schluessel.
  */
 export function entfernen(ich: Identitaet, gameId: string | null, v: Verbindung = STANDARD): Promise<Verwaltung> {
   return rpc("eintrag_entfernen", { p_name: ich.name.trim(), p_token: ich.token, p_game: gameId }, v);
+}
+
+/** Loescht die eigenen Eintraege eines Spiels auf allen seinen Tafeln. Beim ersten Fehler ist Schluss. */
+export async function entferneTafeln(ich: Identitaet, gameId: string, v: Verbindung = STANDARD): Promise<Verwaltung> {
+  let geloescht = 0;
+  for (const { id } of tafeln(gameId)) {
+    const antwort = await entfernen(ich, id, v);
+    if (!antwort.ok) return antwort;
+    geloescht += antwort.geloescht ?? 0;
+  }
+  return { ok: true, geloescht };
 }
 
 /** Benennt den eigenen Namen um; alle Eintraege wandern mit, der alte Name wird frei. */

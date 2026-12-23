@@ -1,14 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
+import sql from "../supabase/rangliste.sql?raw";
 import {
+  RANGLISTEN_SPIELE,
   besteEintraege,
   eintragen,
   entfernen,
+  entferneTafeln,
   formatWert,
   identitaetsSpeicher,
   meineIdentitaet,
   nameGueltig,
   ranglisteAktiv,
+  tafeln,
+  trageTafelnEin,
   umbenennen,
+  zusammenfassung,
   type Verbindung,
 } from "../src/shell/leaderboard";
 import type { StorageLike } from "../src/shell/save";
@@ -137,5 +143,106 @@ describe("Eigene Eintraege verwalten", () => {
     expect(await entfernen(ICH, "tetris", v)).toEqual({ ok: false, fehler: "nicht_deins" });
     const kaputt = verbindung({}, 500).v;
     expect(await umbenennen(ICH, "Anders", kaputt)).toEqual({ ok: false, fehler: "netz" });
+  });
+});
+
+/** Antwortet je nach p_game verschieden, wie der echte Server. */
+function serverJeTafel(antworten: Record<string, unknown>) {
+  const spiele: string[] = [];
+  const f = async (_url: unknown, init?: RequestInit) => {
+    const id = JSON.parse(String(init?.body)).p_game as string;
+    spiele.push(id);
+    return new Response(JSON.stringify(antworten[id]));
+  };
+  const v: Verbindung = { url: "https://x.supabase.co", key: "pub", fetch: f as unknown as typeof fetch };
+  return { v, spiele };
+}
+
+describe("Tafeln", () => {
+  it("gibt Steingarten zwei Tafeln, den anderen Spielen eine", () => {
+    expect(tafeln("sudoku").map((t) => t.titel)).toEqual(["Gesamt gelöst", "Längste Serie"]);
+    expect(tafeln("tetris").map((t) => t.id)).toEqual(["tetris"]);
+  });
+
+  it("kennt der Server jede Tafel", () => {
+    for (const spiel of RANGLISTEN_SPIELE) {
+      for (const t of tafeln(spiel)) expect(sql, t.id).toContain(`('${t.id}',`);
+    }
+  });
+
+  it("zeigt Rätsel und Tage mit richtiger Einzahl", () => {
+    expect(formatWert("sudoku", 12)).toBe("12 Rätsel");
+    expect(formatWert("sudoku.serie", 1)).toBe("1 Tag");
+    expect(formatWert("sudoku.serie", 5)).toBe("5 Tage");
+  });
+
+  it("traegt mit einem Aufruf beide Werte ein", async () => {
+    const { v, f } = verbindung({ ok: true, rang: 1, bestwert: 1 });
+    await trageTafelnEin([{ id: "sudoku", wert: 12 }, { id: "sudoku.serie", wert: 5 }], ICH, v);
+    const gesendet = f.mock.calls.map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)));
+    expect(gesendet.map((b) => [b.p_game, b.p_score])).toEqual([["sudoku", 12], ["sudoku.serie", 5]]);
+  });
+
+  it("laesst Tafeln ohne Wert weg (nur Freies Spiel, noch keine Serie)", async () => {
+    const { v, spiele } = serverJeTafel({ sudoku: { ok: true, rang: 1, bestwert: 3 } });
+    await trageTafelnEin([{ id: "sudoku", wert: 3 }, { id: "sudoku.serie", wert: 0 }], ICH, v);
+    expect(spiele).toEqual(["sudoku"]);
+  });
+
+  it("versucht die zweite Tafel auch, wenn die erste den Wert ablehnt", async () => {
+    const gut = { ok: true, rang: 1, bestwert: 3 };
+    const { v } = serverJeTafel({ sudoku: { ok: false, fehler: "wert" }, "sudoku.serie": gut });
+    expect(await trageTafelnEin([{ id: "sudoku", wert: 9999 }, { id: "sudoku.serie", wert: 3 }], ICH, v)).toEqual([
+      { id: "sudoku", antwort: { ok: false, fehler: "wert" } },
+      { id: "sudoku.serie", antwort: gut },
+    ]);
+  });
+
+  it("hoert nach einem Namensfehler auf, der betrifft alle Tafeln", async () => {
+    const { v, spiele } = serverJeTafel({ sudoku: { ok: false, fehler: "name_vergeben" } });
+    await trageTafelnEin([{ id: "sudoku", wert: 3 }, { id: "sudoku.serie", wert: 3 }], ICH, v);
+    expect(spiele).toEqual(["sudoku"]);
+  });
+
+  it("loescht in einem Spiel alle Tafeln und zaehlt zusammen", async () => {
+    const { v, spiele } = serverJeTafel({ sudoku: { ok: true, geloescht: 1 }, "sudoku.serie": { ok: true, geloescht: 1 } });
+    expect(await entferneTafeln(ICH, "sudoku", v)).toEqual({ ok: true, geloescht: 2 });
+    expect(spiele).toEqual(["sudoku", "sudoku.serie"]);
+  });
+
+  it("meldet einen Fehler beim Loeschen, statt ihn zu verschlucken", async () => {
+    const { v } = serverJeTafel({ sudoku: { ok: true, geloescht: 1 }, "sudoku.serie": { ok: false, fehler: "nicht_deins" } });
+    expect(await entferneTafeln(ICH, "sudoku", v)).toEqual({ ok: false, fehler: "nicht_deins" });
+  });
+});
+
+describe("zusammenfassung", () => {
+  const ok = (rang: number) => ({ ok: true as const, rang, bestwert: 5 });
+
+  it("nennt bei einer Tafel nur den Platz", () => {
+    expect(zusammenfassung("tetris", [{ id: "tetris", antwort: ok(3) }])).toBe("Eingetragen. Du bist auf Platz 3.");
+  });
+
+  it("nennt bei zwei Tafeln beide Plaetze", () => {
+    expect(zusammenfassung("sudoku", [{ id: "sudoku", antwort: ok(2) }, { id: "sudoku.serie", antwort: ok(1) }])).toBe(
+      "Eingetragen. Gesamt gelöst: Platz 2. Längste Serie: Platz 1.",
+    );
+  });
+
+  it("sagt, welche Tafel nicht geklappt hat", () => {
+    expect(
+      zusammenfassung("sudoku", [{ id: "sudoku", antwort: ok(2) }, { id: "sudoku.serie", antwort: { ok: false, fehler: "wert" } }]),
+    ).toBe("Gesamt gelöst: Platz 2. Längste Serie: Dieser Wert ist nicht möglich.");
+  });
+
+  it("nennt einen gemeinsamen Fehler nur einmal", () => {
+    const antwort = { ok: false as const, fehler: "zu_schnell" };
+    expect(zusammenfassung("sudoku", [{ id: "sudoku", antwort }, { id: "sudoku.serie", antwort }])).toBe("Kurz warten, dann nochmal.");
+  });
+
+  it("erklaert die Sprungbremse", () => {
+    expect(zusammenfassung("marketsim", [{ id: "marketsim", antwort: { ...ok(4), bestwert: 1e9, gebremst: true } }])).toMatch(
+      /^Eingetragen mit 1 B \$, Platz 4\. Große Sprünge/,
+    );
   });
 });

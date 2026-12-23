@@ -1,22 +1,27 @@
 /**
  * Die Rangliste auf der Startseite (neben den Neuigkeiten): Top 10 pro Spiel, ein Knopf,
  * der den lokalen Bestwert unter dem eigenen Namen eintraegt, und darunter das Feld zum
- * Umbenennen und Loeschen der eigenen Eintraege.
+ * Umbenennen und Loeschen der eigenen Eintraege. Steingarten hat zwei Tafeln (Gesamt und
+ * Serie): umgeschaltet wird unter den Reitern, eingetragen und geloescht werden beide zusammen.
  */
 
 import { byId } from "./games";
+import { ranglistenWert } from "../games/steingarten/speicher";
 import { getScore } from "../shell/save";
 import {
   FEHLERTEXT,
   RANGLISTEN_SPIELE,
   besteEintraege,
-  eintragen,
+  entferneTafeln,
   entfernen,
   formatWert,
   identitaetsSpeicher,
   meineIdentitaet,
   nameGueltig,
+  tafeln,
+  trageTafelnEin,
   umbenennen,
+  zusammenfassung,
   type Eintrag,
 } from "../shell/leaderboard";
 import { nameGesperrt, zufallsname } from "../shell/namen";
@@ -32,6 +37,7 @@ function escape(text: string): string {
  * daraus lesen wir direkt, falls die Arcade ihn seit dem letzten Spielen noch nicht kennt.
  */
 function bestwert(id: string): number {
+  if (id === "sudoku" || id === "sudoku.serie") return ranglistenWert(id);
   return Math.max(getScore(id), byId(id)?.readScore?.() ?? 0);
 }
 
@@ -42,6 +48,8 @@ export function ranglistePanel(): HTMLElement {
   el.setAttribute("aria-label", "Rangliste");
 
   let spiel: string = RANGLISTEN_SPIELE[0];
+  /** Die gezeigte Top 10. Bei Spielen mit einer Tafel dasselbe wie spiel. */
+  let tafel: string = spiel;
 
   el.innerHTML = `
     <div class="sec-head">
@@ -53,6 +61,7 @@ export function ranglistePanel(): HTMLElement {
         (id) => `<button type="button" role="tab" data-spiel="${id}">${escape(byId(id)?.title ?? id)}</button>`,
       ).join("")}
     </div>
+    <div class="rl-tafeln" role="group" aria-label="Wertung" hidden></div>
     <ol class="rl-liste" aria-live="polite"><li class="rl-leer">Lädt, sobald du hier bist …</li></ol>
     <form class="rl-form">
       <span class="rl-mein"></span>
@@ -81,6 +90,7 @@ export function ranglistePanel(): HTMLElement {
   `;
 
   const liste = el.querySelector<HTMLOListElement>(".rl-liste")!;
+  const tafelWahl = el.querySelector<HTMLElement>(".rl-tafeln")!;
   const form = el.querySelector<HTMLFormElement>(".rl-form")!;
   const mein = el.querySelector<HTMLElement>(".rl-mein")!;
   const nameFeld = el.querySelector<HTMLInputElement>(".rl-name")!;
@@ -130,7 +140,7 @@ export function ranglistePanel(): HTMLElement {
           <li class="${e.name.toLowerCase() === ich ? "is-ich" : ""}">
             <span class="rl-platz">${i + 1}</span>
             <span class="rl-spieler">${escape(e.name)}</span>
-            <span class="rl-punkte">${formatWert(spiel, e.score)}</span>
+            <span class="rl-punkte">${formatWert(tafel, e.score)}</span>
           </li>`,
         )
         .join("");
@@ -139,19 +149,20 @@ export function ranglistePanel(): HTMLElement {
 
   function zeigeFormular() {
     const ich = speicher.load();
-    const best = bestwert(spiel);
+    const werte = tafeln(spiel).map((t) => ({ ...t, wert: bestwert(t.id) }));
     namenBox.hidden = ich.name !== "";
     verwalten.hidden = ich.name === "";
-    entfernenKnopf.textContent = `Eintrag in ${byId(spiel)?.title ?? spiel} löschen`;
+    entfernenKnopf.textContent = `${werte.length > 1 ? "Einträge" : "Eintrag"} in ${byId(spiel)?.title ?? spiel} löschen`;
     zuruecksetzen(entfernenKnopf);
     zuruecksetzen(allesKnopf);
-    if (best <= 0) {
+    if (werte.every((w) => w.wert <= 0)) {
       mein.textContent = "Spiel erst eine Runde, dann kannst du deinen Bestwert eintragen.";
       senden.disabled = true;
     } else {
-      mein.textContent = ich.name
-        ? `Dein Bestwert: ${formatWert(spiel, best)} als ${ich.name}`
-        : `Dein Bestwert: ${formatWert(spiel, best)}`;
+      const text = werte.length > 1
+        ? werte.map((w) => `${w.titel}: ${formatWert(w.id, w.wert)}`).join(" · ")
+        : `Dein Bestwert: ${werte.map((w) => formatWert(w.id, w.wert)).join("")}`;
+      mein.textContent = ich.name ? `${text} als ${ich.name}` : text;
       senden.disabled = false;
     }
   }
@@ -160,19 +171,45 @@ export function ranglistePanel(): HTMLElement {
     el.querySelectorAll<HTMLButtonElement>(".rl-tabs button").forEach((b) => {
       b.setAttribute("aria-selected", String(b.dataset.spiel === spiel));
     });
+    const auswahl = tafeln(spiel);
+    tafelWahl.hidden = auswahl.length < 2;
+    tafelWahl.innerHTML = auswahl
+      .map((t) => `<button type="button" data-tafel="${t.id}">${escape(t.titel)}</button>`)
+      .join("");
     meldung.textContent = "";
     zeigeFormular();
+    await ladeTafel();
+  }
+
+  async function ladeTafel() {
+    tafelWahl.querySelectorAll<HTMLButtonElement>("button").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.tafel === tafel));
+    });
     liste.innerHTML = `<li class="rl-leer">Lädt …</li>`;
-    const gewaehlt = spiel;
+    await aktualisiereListe();
+  }
+
+  /** Holt die Top 10 neu. Hat jemand inzwischen umgeschaltet, zaehlt die Antwort nicht mehr. */
+  async function aktualisiereListe() {
+    const gewaehlt = tafel;
     const eintraege = await besteEintraege(gewaehlt);
-    if (gewaehlt === spiel) zeigeListe(eintraege);
+    if (gewaehlt === tafel) zeigeListe(eintraege);
   }
 
   el.querySelector(".rl-tabs")!.addEventListener("click", (ev) => {
     const id = (ev.target as HTMLElement).closest<HTMLButtonElement>("button")?.dataset.spiel;
     if (id && id !== spiel) {
       spiel = id;
+      tafel = tafeln(id)[0]?.id ?? id;
       void lade();
+    }
+  });
+
+  tafelWahl.addEventListener("click", (ev) => {
+    const id = (ev.target as HTMLElement).closest<HTMLButtonElement>("button")?.dataset.tafel;
+    if (id && id !== tafel) {
+      tafel = id;
+      void ladeTafel();
     }
   });
 
@@ -222,21 +259,18 @@ export function ranglistePanel(): HTMLElement {
 
     senden.disabled = true;
     meldung.textContent = "Wird eingetragen …";
-    const antwort = await eintragen(spiel, bestwert(spiel), { ...ich, name });
-    senden.disabled = false;
+    const gesendet = spiel;
+    const werte = tafeln(gesendet).map((t) => ({ id: t.id, wert: bestwert(t.id) }));
+    const antworten = await trageTafelnEin(werte, { ...ich, name });
 
-    if (antwort.ok) {
-      // Erst jetzt gehoert der Name sicher uns.
-      if (!ich.name) speicher.save({ ...ich, name });
-      meldung.textContent = antwort.gebremst
-        ? `Eingetragen mit ${formatWert(spiel, antwort.bestwert)}, Platz ${antwort.rang}. ` +
-          "Große Sprünge schaltet die Rangliste nach und nach frei (höchstens ×10 pro Stunde). Trag später einfach nochmal ein."
-        : `Eingetragen. Du bist auf Platz ${antwort.rang}.`;
-      zeigeFormular();
-      zeigeListe(await besteEintraege(spiel));
-    } else {
-      meldung.textContent = FEHLERTEXT[antwort.fehler] ?? FEHLERTEXT.netz ?? "";
-    }
+    const geklappt = antworten.some((a) => a.antwort.ok);
+    // Erst jetzt gehoert der Name sicher uns.
+    if (geklappt && !ich.name) speicher.save({ ...ich, name });
+    zeigeFormular(); // gibt auch den Knopf wieder frei
+    // Inzwischen auf ein anderes Spiel gewechselt? Dann gehoert die Meldung nicht hierher.
+    if (gesendet !== spiel) return;
+    meldung.textContent = zusammenfassung(gesendet, antworten);
+    if (geklappt) await aktualisiereListe();
   });
 
   umbenennenForm.addEventListener("submit", async (ev) => {
@@ -261,7 +295,7 @@ export function ranglistePanel(): HTMLElement {
       neuFeld.value = "";
       vmeldung.textContent = `Du heißt jetzt ${neu}.`;
       zeigeFormular();
-      zeigeListe(await besteEintraege(spiel));
+      await aktualisiereListe();
     } else {
       vmeldung.textContent = FEHLERTEXT[antwort.fehler] ?? FEHLERTEXT.netz ?? "";
     }
@@ -270,7 +304,7 @@ export function ranglistePanel(): HTMLElement {
   async function loeschen(gameId: string | null) {
     const ich = meineIdentitaet(speicher);
     vmeldung.textContent = "Wird gelöscht …";
-    const antwort = await entfernen(ich, gameId);
+    const antwort = gameId === null ? await entfernen(ich, null) : await entferneTafeln(ich, gameId);
     if (!antwort.ok && antwort.fehler !== "unbekannt") {
       vmeldung.textContent = FEHLERTEXT[antwort.fehler] ?? FEHLERTEXT.netz ?? "";
       return;
@@ -287,7 +321,7 @@ export function ranglistePanel(): HTMLElement {
         : "In diesem Spiel stand nichts von dir.";
     }
     zeigeFormular();
-    zeigeListe(await besteEintraege(spiel));
+    await aktualisiereListe();
   }
 
   entfernenKnopf.addEventListener("click", () => {

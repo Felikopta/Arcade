@@ -70,6 +70,22 @@ on conflict (game) do update
       sprung_faktor = excluded.sprung_faktor,
       pause_sekunden = excluded.pause_sekunden;
 
+-- Obergrenze, die mit der Zeit waechst: hoechstens pro_tag fuer jeden Tag seit start_tag
+-- (der Starttag zaehlt mit). Leer = nur max_score. Gilt zusaetzlich zu max_score.
+alter table public.spiel_grenzen add column if not exists start_tag date;
+alter table public.spiel_grenzen add column if not exists pro_tag   numeric;
+
+-- Steingarten (online seit 19.12.2026) hat zwei Tafeln:
+--   sudoku        alle geloesten Raetsel, Tagesraetsel und Freies Spiel; hoechstens 100 am Tag
+--   sudoku.serie  laengste Serie in Tagen; nie laenger, als es das Spiel gibt
+insert into public.spiel_grenzen (game, max_score, start_tag, pro_tag) values
+  ('sudoku',       1000000, '2026-12-19', 100),
+  ('sudoku.serie', 100000,  '2026-12-19', 1)
+on conflict (game) do update
+  set max_score = excluded.max_score,
+      start_tag = excluded.start_tag,
+      pro_tag = excluded.pro_tag;
+
 -- Gesperrte Woerter. ganz = false: darf nirgends im Namen stecken ("xFickx").
 -- ganz = true: nur der ganze Name ist gesperrt ("Arsch" ja, "Barsch" nein).
 -- Verglichen wird mit name_formen() unten, also auch Leetspeak ("F1ck"), Umlaute als
@@ -207,6 +223,12 @@ begin
   v_max := v_grenze.max_score;
   if v_max is null then
     return json_build_object('ok', false, 'fehler', 'spiel');
+  end if;
+  if v_grenze.start_tag is not null and v_grenze.pro_tag is not null then
+    -- "Heute" in der fruehesten Zeitzone (UTC+14): Das Spiel zaehlt Tage in Ortszeit, und
+    -- wer dem Server voraus ist, soll seinen heutigen Tag schon eintragen koennen.
+    v_max := least(v_max, v_grenze.pro_tag *
+      greatest((now() at time zone 'Pacific/Kiritimati')::date - v_grenze.start_tag + 1, 0));
   end if;
   if p_score is null or p_score <= 0 or p_score <> floor(p_score) or p_score > v_max then
     return json_build_object('ok', false, 'fehler', 'wert');

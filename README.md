@@ -48,6 +48,14 @@ in der Tabelle `gesperrte_woerter`, die Obergrenze pro Spiel in
 `spiel_grenzen`. Ein neues Spiel bekommt eine Rangliste, indem es dort eine
 Zeile bekommt und in `RANGLISTEN_SPIELE` eingetragen wird.
 
+Steingarten hat zwei Tafeln: `sudoku` (alle gelösten Rätsel) und `sudoku.serie`
+(längste Serie in Tagen). Ihre Obergrenze wächst mit der Zeit: `start_tag` ist
+der Tag, an dem das Spiel online ging, `pro_tag` der höchste Zuwachs pro Tag.
+Die Serie kann so nie länger sein, als es Steingarten gibt.
+
+Das SQL lässt sich mit [`supabase/rangliste.test.sql`](supabase/rangliste.test.sql)
+gegen ein leeres lokales Postgres prüfen, die Anleitung steht oben in der Datei.
+
 EconomySim ist dabei, obwohl sein Net Worth im Browser leicht zu fälschen ist.
 Weil der Net Worth ohne Ende wächst, hat es keine echte Obergrenze, sondern
 eine Sprungbremse in `spiel_grenzen`: Ein neuer Name startet bei höchstens
