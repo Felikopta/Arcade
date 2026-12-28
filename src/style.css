@@ -1089,6 +1089,8 @@ canvas.cover {
 /* ---------------------------------------------------------------- Toast */
 
 .toast {
+  /* Liegt manchmal ueber den Touch-Knoepfen eines Spiels: Finger durchlassen. */
+  pointer-events: none;
   position: fixed;
   right: clamp(1rem, 3vw, 2rem);
   bottom: clamp(1rem, 3vw, 2rem);
