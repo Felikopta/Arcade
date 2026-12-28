@@ -35,6 +35,11 @@ export interface GameEntry {
   readScore?: () => number;
   /** Teaservideo unter public/teaser/ (ohne Endung, .mp4 und .jpg als Standbild). */
   teaser?: string;
+  /**
+   * Noch nicht fertig, aber per Direktlink (#id) schon zum Testen offen. Der Hub
+   * zeigt das Spiel weiter unter "Kommt noch".
+   */
+  testlevel?: boolean;
   /** Spielbar, aber noch nicht fertig: Hub und Buehne zeigen ein "Beta"-Schild. */
   beta?: boolean;
 }
@@ -141,14 +146,15 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "raycaster",
-    title: "Raycaster",
+    title: "Tiefenrausch",
     week: "Ferien",
     dates: "24. Dez–6. Jän",
     status: "soon",
+    testlevel: true,
     kind: "ts",
-    tagline: "3D, ohne eine einzige 3D-Bibliothek. Wie 1992.",
-    tech: "DDA, Projektion, Texturen",
-    accent: "#b05f8a",
+    tagline: "Mit dem Tauchboot durchs Korallenlabyrinth, und Licht ist deine einzige Waffe.",
+    tech: "Raycasting per DDA, Licht pro Spalte",
+    accent: "#29b8a8",
   },
   {
     id: "rts",
@@ -192,4 +198,5 @@ export const loaders: Record<string, () => Promise<{ default: new () => Game }>>
   towerdefense: () => import("../games/towerdefense"),
   minesweeper: () => import("../games/wabenwerk"),
   sudoku: () => import("../games/steingarten"),
+  raycaster: () => import("../games/tiefenrausch"),
 };

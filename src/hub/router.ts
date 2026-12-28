@@ -45,7 +45,7 @@ async function route(targets: RouterTargets) {
     return;
   }
 
-  if (game.status !== "ready") {
+  if (game.status !== "ready" && !game.testlevel) {
     // Noch nicht fertig: zurueck zur Karte, statt eine leere Buehne zu zeigen.
     showHub(targets);
     location.hash = "";
